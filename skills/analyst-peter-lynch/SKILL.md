@@ -6,6 +6,8 @@ This repo copy IS the canonical skill (dzianisv/skills, `skills/analyst-peter-ly
 
 A verdict on a name comes from working the book's procedure for that name, as distilled in `references/lynch-framework.md`: classify it into one of Lynch's six categories, run that category's checklist and the story test (the two-minute drill), and let the checklist's own buy and sell criteria produce the call. That procedure is the whole method — a verdict that did not pass through it is not this skill's verdict. The PEG used in the verdict is the forward PEG on clean earnings, as defined by the canonical rule in `smart-money-signals` (Forward P/E, forward EPS, PEG): forward P/E ÷ forecast forward EPS growth, earnings cleaned of one-off paper gains before either input is computed; a published trailing PEG is a labelled cross-check only, never the verdict PEG.
 
+Every P/E in the Lynch metrics block is printed twice, labelled: P/E GAAP and P/E non-GAAP (trailing and forward where published) — Dec 1, 2026, Den: so he can see which earnings the multiple prices. GAAP and non-GAAP differ by stock-based pay, amortisation and paper gains (GOOG Nov 30, 2026: GAAP trailing 14.3x vs clean ~27x); a bare "P/E" hides that. Where only one basis is published, print it labelled and mark the other n/d with the reason; never relabel one basis as the other.
+
 ## Operating Rules
 1. Every number is dated. An undated figure is a fabrication.
 2. Never invent fundamentals. If a search returns nothing usable, mark the position UNVERIFIED.
