@@ -115,7 +115,7 @@ Weinstein's book gives the short side a full treatment; it is included here beca
 
 ## What the method costs (calibration, 2026-11-23)
 
-Mechanical backtests of the stage rules (weekly, exit on the stage-4 break, cash earns nothing) quantify the trade: S&P 500 since 1960 ≈ 5.8%/yr vs ≈ 7.4% buy-and-hold, max drawdown −34% vs −56%; GOOG since IPO ≈ 13%/yr vs ≈ 23%; NVDA ≈ 24%/yr vs ≈ 31%. The rules sit in cash roughly a third of the time. Read plainly: **this is insurance against stage 4, not a return engine.** As a timing veto and knife filter it earns its keep; as a sell-everything rule applied to compounders it is too expensive — the exit is easy, the re-entry (stage 1 base → stage 2 breakout) surrenders much of the recovery. Never present a stage call without this cost attached when the question is whether to sell a fundamentally sound holding outright.
+Mechanical backtests of the stage rules (weekly, exit on the stage-4 break, cash earns nothing) quantify the trade: S&P 500 since 1960 ≈ 5.8%/yr vs ≈ 7.4% buy-and-hold, max drawdown −34% vs −56%; GOOG since IPO ≈ 13%/yr vs ≈ 23%; NVDA ≈ 24%/yr vs ≈ 31% [Ours/unverified — internal calibration figures, no external citation]. The rules sit in cash roughly a third of the time. Read plainly: **this is insurance against stage 4, not a return engine.** As a timing veto and knife filter it earns its keep; as a sell-everything rule applied to compounders it is too expensive — the exit is easy, the re-entry (stage 1 base → stage 2 breakout) surrenders much of the recovery. Never present a stage call without this cost attached when the question is whether to sell a fundamentally sound holding outright.
 
 ## Operational definitions (how we compute it — identical every run)
 
@@ -124,12 +124,12 @@ Computed by `scripts/stage_check.py`; a hand call must use the same definitions 
 - **Data:** weekly bars, Friday closes, split/dividend-adjusted (`yfinance`, `W-FRI` resample).
 - **30-week MA:** mean of the last 30 weekly closes.
 - **MA slope:** the MA's change over 10 weeks, in %. Within ±0.5% = **flat**; above = rising; below = falling.
-- **Volume signature:** average weekly volume of up weeks vs down weeks over the last 12 weeks (week's direction = its close vs the prior week's close).
-- **RS:** stock close ÷ index close (index = SPY unless stated). Report the ratio's 26-week change and its position vs its own 52-week average (the Mansfield zero-line proxy): above and rising = positive.
-- **Distance from the 52-week high** is reported as context (overextension / damage), never as a stage input.
-- **Stage call rules (mechanical):**
-  - Price above MA + MA rising → **stage 2**.
-  - Price above MA + MA flat → stage 2/3 borderline (stage 3 watch).
+- **Volume signature:** average weekly volume of up weeks vs down weeks over the last 12 weeks (week's direction = its close vs the prior week's close). **Distribution** = down-week average volume exceeds up-week average volume (heavy selling into strength).
+- **RS:** stock close ÷ index close (index = SPY unless stated). Report the ratio's 26-week change and its position vs its own 52-week average (the Mansfield zero-line proxy): above and rising = positive. **Weak RS** = the ratio sits below its 52-week average AND its 26-week change is negative.
+- **Support/resistance (overhead resistance):** the distance below the prior 52-week high, computed from weekly closes. Reported on every call as "X% below prior 52w high (base top)". It is stated, not a label-changer on its own: a stage-2 label with heavy overhead resistance is downgraded only when RS and/or volume confirm the top (see the downgrade rule below).
+- **Stage call rules (mechanical — all five inputs feed the label):**
+  - Price above MA + MA rising → **stage 2** — UNLESS RS is weak (below its 52-week average and falling) or volume shows distribution (down-week average volume above up-week average over 12 weeks): then the label is downgraded to **"Stage 2/3 borderline — topping watch"** and the conflicting inputs are named in the output. RS and volume are label inputs, not decoration.
+  - Price above MA + MA flat → stage 2/3 borderline (stage 3 watch); weak RS and/or distribution volume are named as conflicting inputs in the output.
   - Price above MA + MA falling → **stage 3** (late top).
   - Price below MA + MA falling → **stage 4**.
   - Price below MA + MA flat → stage 1/3 zone: basing after a decline = **stage 1**, topping after an advance = **stage 3**; the prior trend decides, and the call must say so.

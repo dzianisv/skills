@@ -20,7 +20,7 @@ This layer judges **TIMING only — it never overrides a fundamentals verdict, i
 - Fundamentals decide **WHAT** deserves capital. Weinstein decides **WHEN** capital moves.
 - A stage-2 breakout does not make a bad business buyable — Weinstein has no view on the business. Weinstein's sell is his own, stated as the book states it: the first stage-3 weekly close below the 30-week MA is the sell; stage 4 means be out, never average down. The call is a timing call, not a value call; whether the portfolio acts on it against a fundamentals verdict is the portfolio's standing arrangement, not a Weinstein rule.
 - When the layers conflict (fundamentals say buy, chart says stage 4), the honest output is both verdicts side by side with the tension named — not a blend, and not one layer silently winning. The portfolio's standing compromise (small limit tranches into weakness) is a portfolio rule, not a Weinstein rule, and must be labeled as such when it is used.
-- Wired into the daily report (stocks-report skill, 2026-11-23): every row carries its stage call, stated as the book states it — the first stage-3 close below the 30-week MA is Weinstein's sell, stage 4 means be out, never average down. The report's combination (a stage-4 call caps the row at no-add and flags the exit as a timing call, a stage-3 call blocks adds) is Den's standing arrangement for merging the two layers, not a Weinstein rule.
+- Wired into the weekly report (stocks-report skill, 2026-11-23): every row carries its stage call, stated as the book states it — the first stage-3 close below the 30-week MA is Weinstein's sell, stage 4 means be out, never average down. The report's combination (a stage-4 call caps the row at no-add and flags the exit as a timing call, a stage-3 call blocks adds) is Den's standing arrangement for merging the two layers, not a Weinstein rule.
 
 ## Workflow — forest, trees, leaves
 
@@ -32,10 +32,10 @@ This layer judges **TIMING only — it never overrides a fundamentals verdict, i
 ## Computation
 
 ```bash
-~/workspace/investor-venv/bin/python scripts/stage_check.py NVDA GOOG
+/home/hatch/workspace/.stocks-venv/bin/python /home/hatch/workspace/repos/skills/skills/analyst-weinstein/scripts/stage_check.py NVDA GOOG
 ```
 
-Prints, per ticker plus the index (SPY) first: last weekly close, 30-week MA, price vs MA %, MA slope over 10 weeks, up/down-week volume averages (12w), RS vs the index (26-week change + position vs its 52-week average), distance from the 52-week high, and the mechanical stage call per the framework's operational definitions. Definitions are fixed in the framework file so every run — script or hand call — is identical.
+Prints, per ticker plus the index (SPY) first: last weekly close, 30-week MA, price vs MA %, MA slope over 10 weeks, up/down-week volume averages (12w), RS vs the index (26-week change + position vs its 52-week average), overhead resistance (distance from the 52-week high), and the mechanical stage call per the framework's operational definitions. Definitions are fixed in the framework file so every run — script or hand call — is identical.
 
 ## Operating Rules
 

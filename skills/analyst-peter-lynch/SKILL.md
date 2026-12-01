@@ -16,7 +16,6 @@ Every P/E in the Lynch metrics block is printed twice, labelled: P/E GAAP and P/
 5. Analyst ratings are not Lynch reasons. A Zacks cut or consensus Reduce is never by itself a TRIM or ADD reason.
 6. Crypto-exposed stocks (COIN, HOOD, CRCL) are never TRIM candidates — Den is bullish crypto. ETFs are out of scope entirely.
 7. NO invented rules: the 30% AI-exposure cap, the AVGO "$290–300 buy zone", and the TSM "$415 stop / GM ≥67.7% condition" were Muse's inventions, never Den's — Den ordered them removed 2026-10-31. AI exposure % is reported as information only; it never vetoes an add or forces a trim. AVGO was reanalyzed 2026-10-30 (forward P/E ~18, forward PEG ~0.35, $179B backlog): add candidate on weakness, not a reject. The only AVGO item Den approved is a $300 price-alert ping. TSM has no stop, no alerts, no buy condition.
-8. Den's parked positions (his decisions, 2026-10-31): ARE and CAG are HOLDS — no exit pending, no rush; revisit ARE after its Dec 2 Investor Day. CAG is NARROW-TRACKED (Den, 2026-10-31): alert only if selling becomes absolutely necessary (dividend cut, guidance collapse, distress) or the price rises to where his position is profitable per the sheet. Never raise the old $14.50 limit order. AAL is held as a named cyclical bet. Never present any of them as pending trims.
 
 ## Reflection log
 

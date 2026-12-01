@@ -7,8 +7,8 @@ Usage:
     stage_check.py NVDA GOOG [TICKER ...] [--index SPY]
 
 Data: yfinance daily, split/dividend adjusted. Weekly bars are Friday
-closes (W-FRI resample). Run with the stocks venv:
-    ~/workspace/.venv-stocks/bin/python stage_check.py NVDA GOOG
+closes (W-FRI resample). Canonical invocation:
+    /home/hatch/workspace/.stocks-venv/bin/python /home/hatch/workspace/repos/skills/skills/analyst-weinstein/scripts/stage_check.py NVDA GOOG
 
 Market layer: the index (default SPY) is always checked first — Weinstein
 reads the forest before the trees.
@@ -38,8 +38,26 @@ def weekly(df):
     return w
 
 
-def stage_call(price, ma, slope):
-    """Stage call from price vs MA and MA slope (10-week change).
+def stage_call(price, ma, slope, rs_vs_avg, rs_26w, up_vol, dn_vol,
+               from_high):
+    """Stage call from all five inputs: price vs MA, MA slope (10-week
+    change), volume signature, Mansfield RS, support/resistance.
+
+    Conflicting-inputs downgrade: a price above a rising MA is stage 2
+    ONLY if RS and volume agree. If RS is below its 52-week average AND
+    falling (26-week change negative), or down-week volume exceeds
+    up-week volume over the last 12 weeks (distribution — heavy selling
+    into strength), the label is downgraded to "Stage 2/3 borderline —
+    topping watch" and the conflicting inputs are named in the output.
+    A price above a flattening MA keeps its borderline label and gains
+    the same conflict note when RS/volume disagree.
+
+    Support/resistance is operationalized as overhead resistance: the
+    distance below the prior 52-week high computed from weekly closes
+    (from_high, negative when below the high). It is stated in the
+    output on every call but does NOT change the label on its own — a
+    stage-2 label with heavy overhead resistance is downgraded only
+    when RS and/or volume confirm the top (above).
 
     Precision rule (NVDA case, 2026-11-23): price below a still-rising MA
     is 'late stage 3 transitioning to 4', never stage 4 — stage 4 requires
@@ -50,12 +68,34 @@ def stage_call(price, ma, slope):
     above = price > ma
     rising = slope > FLAT_BAND
     falling = slope < -FLAT_BAND
+
+    # Conflicting inputs: weak RS and/or distribution volume.
+    conflicts = []
+    rs_weak = rs_vs_avg < 0 and rs_26w < 0
+    if rs_weak:
+        conflicts.append(
+            f"RS below its 52w average ({rs_vs_avg:+.1%}) and falling "
+            f"({rs_26w:+.1%} over 26w)")
+    distribution = dn_vol > up_vol
+    if distribution:
+        conflicts.append(
+            f"distribution volume (down weeks {dn_vol:.2f}B > "
+            f"up weeks {up_vol:.2f}B)")
+    conflict_note = "; ".join(conflicts)
+
     if above and rising:
+        if conflicts:
+            return ("Stage 2/3 borderline — topping watch "
+                    f"(price above a rising MA, but: {conflict_note})")
         return "Stage 2 (advancing)"
     if above and falling:
         return "Stage 3 (topping — price above a falling MA, late top)"
     if above:
-        return "Stage 2/3 borderline (price above a flattening MA — stage 3 watch)"
+        label = ("Stage 2/3 borderline (price above a flattening MA — "
+                 "stage 3 watch)")
+        if conflicts:
+            label += f" — conflicting inputs: {conflict_note}"
+        return label
     if falling:
         return "Stage 4 (declining)"
     if rising:
@@ -103,7 +143,8 @@ def analyze(ticker, df, index_close):
         "rs_26w": rs_26w,
         "rs_vs_avg": rs_vs_avg,
         "from_high": from_high,
-        "call": stage_call(price, ma, slope),
+        "call": stage_call(price, ma, slope, rs_vs_avg, rs_26w,
+                           up_vol / 1e9, dn_vol / 1e9, from_high),
     }
 
 
@@ -120,7 +161,7 @@ def fmt(r, label=None, is_index=False):
         lines.append(
             f"  RS vs index:      {r['rs_26w']:+.1%} over 26w | {r['rs_vs_avg']:+.1%} vs its 52w average")
     lines += [
-        f"  From 52w high:    {r['from_high']:.1%}",
+        f"  Overhead resist.: {-r['from_high']:.1%} below prior 52w high (base top)",
         f"  STAGE CALL:       {r['call']}",
     ]
     return "\n".join(lines)
