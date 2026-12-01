@@ -8,6 +8,8 @@ A verdict on a name comes from working the book's procedure for that name, as di
 
 Every P/E in the Lynch metrics block is printed twice, labelled: P/E GAAP and P/E non-GAAP (trailing and forward where published) — Dec 1, 2026, Den: so he can see which earnings the multiple prices. GAAP and non-GAAP differ by stock-based pay, amortisation and paper gains (GOOG Nov 30, 2026: GAAP trailing 14.3x vs clean ~27x); a bare "P/E" hides that. Where only one basis is published, print it labelled and mark the other n/d with the reason; never relabel one basis as the other.
 
+**Script-computed numbers only (Dec 1, 2026, Den's standing rule):** the Lynch subagent runs `skills/stocks-report/scripts/lynch_numbers.py` for every name, with the run's price, forward EPS, forecast forward EPS growth and dividend yield — each input with its source — and pastes the full script output into its return. It never hand-computes fwd P/E, PEG, div-adj PEG or fair price; the script's output is the only source for those numbers. The script takes exactly one growth input (the forecast) — no second growth figure, no sensitivity, no hypothetical rate.
+
 ## Exit logic (Dec 1, 2026, Den: the report must say at what price it makes sense to exit, and why)
 
 The Lynch subagent return includes, for every name: (1) fair price = forward EPS × forward EPS growth rate (PEG 1.0), printed with both inputs and the `lynch_numbers.py` output pasted; (2) which exit condition applies, if any:
