@@ -15,6 +15,8 @@ description: Track whale / large options flow for a ticker: how much call and pu
 
 - Refuse to compute a distribution from a chain whose call prices break no arbitrage and say plainly that a fresh bid and ask mid chain is needed.
 
+- Verify the chain is healthy before computing any level: bid and ask above 0 at the ATM strikes and open interest above 0 on the front expiry. A chain with bid/ask 0.0 and OI 0 everywhere is a degraded feed, not a market — return n/d without computing any level, and discard any numbers already computed from it. (2026-12-01: the NVDA pre-market pull printed call wall $2,280, put wall $2, max pain $720 from a zeroed chain; the numbers were discarded and the JSON overwritten with n/d.)
+
 - One share class per ticker (Nov 18, 2026, critic): for a ticker with two share classes, pull the liquid class's chain in both runs and name the class: Alphabet uses the GOOGL chain (Class A; the GOOG Class C chain is thin: GOOG $300 call open interest 5,153 vs GOOGL 23,027 on Nov 16). Never mix levels from two classes in one cell, one verdict, or one chance. The Nov 17 report used GOOG and the dip alert used GOOGL, so the same $300 level printed two max pains ($340 vs $300) and two chances above $300 (27.1% vs 30.3%).
 
 - One file per run (Nov 18, 2026, critic): the report writes its options check to options-check-<date>-report.json and the dip alert to options-check-<date>-dipalert.json. Never write the shared options-check-<date>.json name from two runs. On Nov 17 the dip alert overwrote the report's file mid-run and the report had to fall back to its -subagent file.
