@@ -474,7 +474,7 @@ def main():
     else:
         if f4:
             l1 = ("Form 4 insiders (%s): %d sales, %.1fM USD, avg sale %.0f USD "
-                  "(%+.0f%% vs now %.2f). No insider buys."
+                  "(%+.0f%% vs now %.2f)."
                   % (f4_range, len(f4), tot_m, wavg,
                      (wavg / args.close - 1) * 100, args.close))
         else:
@@ -512,8 +512,9 @@ def main():
                             % (q_end.strftime("%b %d"), q3_close,
                                q3_text or "no Q3 changes in this run's filings file"))
         if top5 is not None:
+            top_name = (top_fund.get("fund") or top_fund.get("holder") or "")
             l3_parts.append("Top-5 funds Q2 %.1f%% (%s %.1f%%)."
-                            % (top5, top_fund["fund"].split(",")[0], top_fund["pct_out"]))
+                            % (top5, top_name.split(",")[0], top_fund["pct_out"]))
         else:
             l3_parts.append("Q2 top-5 not in this run's filings file.")
         l3_parts.append("Q3 is a position at %s, not a trade."
