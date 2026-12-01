@@ -4,7 +4,7 @@ This repo copy IS the canonical skill (dzianisv/skills, `skills/analyst-peter-ly
 
 ## How verdicts are reached
 
-A verdict on a name comes from working the book's procedure for that name, as distilled in `references/lynch-framework.md`: classify it into one of Lynch's six categories, run that category's checklist and the story test (the two-minute drill), and let the checklist's own buy and sell criteria produce the call. That procedure is the whole method — a verdict that did not pass through it is not this skill's verdict.
+A verdict on a name comes from working the book's procedure for that name, as distilled in `references/lynch-framework.md`: classify it into one of Lynch's six categories, run that category's checklist and the story test (the two-minute drill), and let the checklist's own buy and sell criteria produce the call. That procedure is the whole method — a verdict that did not pass through it is not this skill's verdict. The PEG used in the verdict is the forward PEG on clean earnings, as defined by the canonical rule in `smart-money-signals` (Forward P/E, forward EPS, PEG): forward P/E ÷ forecast forward EPS growth, earnings cleaned of one-off paper gains before either input is computed; a published trailing PEG is a labelled cross-check only, never the verdict PEG.
 
 ## Operating Rules
 1. Every number is dated. An undated figure is a fabrication.
