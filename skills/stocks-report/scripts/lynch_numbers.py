@@ -10,15 +10,15 @@ source for fwd P/E, PEG, div-adj PEG and the fair prices.
 
 Fair price is forward EPS x forecast forward EPS growth (PEG 1.0):
 a PEG of 1.0 means the P/E equals the growth rate, so the fair price is
-EPS times the growth number (e.g. $14.88 x 16.7 = $248.50). Growth is the
-forecast growth rate from the run's source, nothing else: this script
+EPS times the growth number (e.g. Yahoo forward EPS x Yahoo +1y growth).
+Growth is the forecast growth rate from the run's source, nothing else: this script
 takes exactly one growth input — the forecast — and no second one.
 
 Usage:
-    python3 lynch_numbers.py --ticker GOOG --price 291.78 \
-        --price-date "Nov 30, 2026 close" --fwd-eps 14.88 \
-        --eps-source "FY2027 consensus, Zacks, Nov 2026" \
-        --growth 16.7 --growth-source "Zacks next 5 yrs, Nov 2026" \
+    python3 lynch_numbers.py --ticker GOOG --price 296.60 \
+        --price-date "Dec 1, 2026 close" --fwd-eps 15.41 \
+        --eps-source "Yahoo earnings estimates +1y, Dec 2026" \
+        --growth 19.67 --growth-source "Yahoo earnings estimates +1y, Dec 2026" \
         --yield 0.30
 """
 
@@ -50,13 +50,13 @@ def main():
                         help="forward EPS in $")
     parser.add_argument("--eps-source", required=True,
                         help="source of the forward EPS, e.g. "
-                             "'FY2027 consensus, Zacks, Nov 2026'")
+                             "'Yahoo earnings estimates +1y, Dec 2026'")
     parser.add_argument("--growth", required=True, type=float,
                         help="forecast forward EPS growth, in percent, "
-                             "e.g. 16.7")
+                             "e.g. 19.67")
     parser.add_argument("--growth-source", required=True,
                         help="source of the growth rate, e.g. "
-                             "'Zacks next 5 yrs, Nov 2026'")
+                             "'Yahoo earnings estimates +1y, Dec 2026'")
     parser.add_argument("--yield", dest="div_yield", type=float, default=None,
                         help="dividend yield in percent, for div-adj PEG")
     args = parser.parse_args()
@@ -70,7 +70,7 @@ def main():
     if args.div_yield is not None and args.div_yield < 0:
         fail("--yield must not be negative, got %s" % args.div_yield)
 
-    growth = args.growth  # percent points, e.g. 16.7 — the P/E at PEG 1.0
+    growth = args.growth  # percent points, e.g. 19.67 — the P/E at PEG 1.0
     fwd_pe = args.price / args.fwd_eps
     peg = fwd_pe / growth
     fair_1 = args.fwd_eps * growth
