@@ -23,7 +23,7 @@ Stocks have earnings; tokens do not. Translate, never force:
 Split the universe first: **chains** (ETH, SOL, TON, BTC, LINEA, STRK) and **protocols/apps** (HYPE, PUMP, JUP, ASTER). Never mix them in one ranking without labelling the type — their fee yields live in different worlds (chains <1%, protocols 5–47% on Dec 3, 2026).
 
 1. **TVL / market cap** — the P/B analogue. How much real capital is locked on the network per $1 of market cap. A stock, not a flow: adoption, not income. Print it as a multiple (×), never as a percent — e.g. 0.35×, not 35%. The P/B-direction reading is the inverse, market cap / TVL, also in × (what the market pays per $1 locked). For chains also print **RWA / market cap** the same way, as a multiple (ETH 0.097× on Dec 3, 2026 from $18.9B RWA, May 2026 — other chains n/d unless measured). A high TVL / mcap with a near-zero fee yield means capital sits there without paying the holder.
-2. **Total fee / market cap** — the fee yield, the inverse of P/S on *gross* fees (annualized 30d fees ÷ market cap). Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. It is NOT staking and NOT holder income: it is what the network earns, and the holder receives 0 of it unless they stake (validators) or the protocol returns it via buyback/burn (HYPE). State who gets it next to the number, always: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fee yield ≠ holder yield; never present one as the other, and never print fee yield without its formula in the same line.
+2. **Total fee / market cap** — the fee yield, the inverse of P/S on *gross* fees (annualized 30d fees ÷ market cap), printed in percent. Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. It is NOT staking and NOT holder income: it is what the network earns, and the holder receives 0 of it unless they stake (validators) or the protocol returns it via buyback/burn (HYPE). State who gets it next to the number, always: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fee yield ≠ holder yield; never present one as the other, and never print fee yield without its formula in the same line.
 
 ## Staking: count it once, and it is not earnings
 
@@ -64,6 +64,22 @@ Name the buyer type before the verdict, because each prices something different:
 4. No buy/sell calls beyond the verdict word and its prices. The user asks for analysis and printed numbers; selling decisions are theirs, on fundamentals only. A Weinstein stage vetoes new entries; it never triggers selling a holding. Options levels, where used, are execution levels only.
 5. Classify from the token's own numbers: its fee history, its revenue source (trading, RWA settlement, issuance), its distribution mechanism. Never classify by analogy to another token.
 6. One verdict per token per run date. If two passes disagree, neither ships — re-run from the fetched inputs and record which one was wrong.
+
+## Portfolio table (the holder's analysis)
+
+When the user asks for an analysis of their own holdings, the output is this table — one row per token, columns in this order. Every value is read live from the user's Google Sheet (portfolio workbook, Crypto tab) at run time, never hardcoded into this skill: the skill is public, the holder's numbers stay in their sheet.
+
+| Asset | Entry (avg) | Current | PNL $ | PNL % | Staking % | Fee yield % |
+|---|---|---|---|---|---|---|
+
+Formulas, printed under the table on every run — a bare number with no formula does not ship:
+
+- **Entry (avg)** = Invested ÷ Qty, from the sheet's Qty / Buy Price / Invested columns, weighted across all buys of the same token.
+- **Current** = the sheet's Token price column, dated.
+- **PNL $** = Current value − Invested. **PNL %** = Current value ÷ Invested − 1.
+- **Staking %** = nominal staking yield where staking exists, with real yield (nominal − issuance) beside it; "no staking" where none exists, never a made-up number.
+- **Fee yield %** = annualized gross fees ÷ market cap × 100. It is a yield, so percent is its unit: 50% means the network earns in a year fees equal to half its market cap — fees on top, per token held, in that sense. It is NOT staking and NOT holder income; the same line states who receives the fees (miners / validators / stakers / buyback). TVL / mcap, by contrast, is a multiple (×), never a percent — the two metrics have different units by design.
+- Rows with broken sheet cells (a buy price that does not match Invested ÷ Qty) are flagged, excluded from the average, and listed under the table — never silently averaged in.
 
 ## Output format
 
