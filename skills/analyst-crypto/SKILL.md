@@ -84,10 +84,10 @@ Name the buyer type before the verdict, because each prices something different:
 
 ## Output format
 
-For each token, one compact block. A portfolio table leads with the token, then Mcap/RWA, Mcap/Fees, and staking — then entry, current price, current value, PNL $ and PNL %, and Mcap/TVL. Every ratio prints its formula in the same line; a bare number with no formula does not ship. Reference rows print FIRST, above all tokens: Coinbase (Base) and Robinhood (Robinhood Chain) with company mcap / chain RWA and company mcap / chain fees. Base also appears as a reference chain row (adoption only, no mcap multiples).
+One unified table — no portfolio / non-portfolio split, no standalone market-cap column (mcap lives inside the multiples as the numerator, shown as a small subtext in the token cell). Reference rows print FIRST, above all tokens: Coinbase (Base) and Robinhood (Robinhood Chain) with company mcap / chain RWA, company mcap / chain fees and company mcap / chain TVL. Column order: Token | Mcap/RWA × | Mcap/Fees × | Mcap/TVL × | Staking % | Current price | Entry (avg) | Current value | PNL ($ and % combined in one column). General info first, the holder's own numbers (entry, value, PNL) last. Every ratio prints its formula in the same line; a bare number with no formula does not ship. The verdict (BUY / HOLD / DON'T ADD) rides as a tag on the token cell, not a separate column. Base also appears as a reference chain row (adoption only, no mcap multiples).
 
 - **Verdict:** BUY / HOLD / DON'T ADD — one line, with the P/S next to it.
-- **Entry vs current:** average entry price (invested ÷ qty), current price and current value, PNL $ and PNL % — from the holder's own records when available, dated.
+- **Entry vs current:** average entry price (invested ÷ qty), current price and current value, PNL as one combined column ($ and %) — from the holder's own records when available, dated.
 - **P/S:** market cap / annualized protocol revenue, with both inputs, the window, the date, and the source.
 - **Market cap / TVL and market cap / RWA:** as multiples (×), each separate, both inputs, date, source.
 - **Market cap / gross fees:** as a multiple (×, P/E-like), plus who receives the fees (holders / stakers / miners) — holder yield stated separately, 0 where the holder gets nothing.
