@@ -18,6 +18,13 @@ Stocks have earnings; tokens do not. Translate, never force:
 - **P/E exists only where cash returns to holders.** A buyback funded by real trading fees (HYPE) is the closest analogue to earnings returned to holders. A burn funded by issuance is not earnings. If there is no distribution from real fees, there is no P/E — print P/S only.
 - **Growth = protocol-revenue growth, not price growth.** A token whose price tripled while fees were flat did not grow; it re-rated. Lynch's PEG needs a real forward growth rate for revenue; where no credible forward rate exists, print P/S and growth n/d rather than a PEG built on price momentum.
 
+## Two extra metrics (added Dec 3, 2026)
+
+Split the universe first: **chains** (ETH, SOL, TON, BTC, LINEA, STRK) and **protocols/apps** (HYPE, PUMP, JUP, ASTER). Never mix them in one ranking without labelling the type — their fee yields live in different worlds (chains <1%, protocols 5–47% on Dec 3, 2026).
+
+1. **TVL / market cap** — the P/B analogue. How much real capital is locked on the network per $1 of market cap. A stock, not a flow: adoption, not income. For chains also print **RWA / market cap** (RWA ex-stablecoins on the chain ÷ market cap; ETH 9.7% on Dec 3, 2026 from $18.9B RWA, May 2026 — other chains n/d unless measured). A high TVL / mcap with a near-zero fee yield means capital sits there without paying the holder.
+2. **Total fee / market cap** — the fee yield, the inverse of P/S on *gross* fees (annualized 30d fees ÷ market cap). Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. Then state separately who gets it: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fee yield ≠ holder yield; never present one as the other.
+
 ## Staking: count it once, and it is not earnings
 
 Staking yield is mostly new issuance plus a small slice of tips/fees. It is anti-dilution, not profit.
@@ -64,6 +71,8 @@ For each token, one compact block:
 
 - **Verdict:** BUY / HOLD / DON'T ADD — one line, with the P/S next to it.
 - **P/S:** market cap / annualized protocol revenue, with both inputs, the window, the date, and the source.
+- **TVL / mcap (+ RWA / mcap for chains):** both inputs, date, source.
+- **Fee yield:** annualized gross fees / market cap, plus who receives the fees (holders / stakers / miners) — holder yield stated separately, 0 where the holder gets nothing.
 - **P/E analogue:** only where a real-fee buyback/distribution exists; otherwise n/d with the reason.
 - **Staking:** nominal yield, issuance rate, real yield — three numbers, labelled, counted separately from P/S.
 - **RWA / adoption (for L1s):** RWA ex-stablecoins, chain share, stablecoin supply on chain, fees attributable to RWA/stablecoins if measurable, else n/d.
