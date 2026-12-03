@@ -26,14 +26,37 @@ realized price — средняя себестоимость всех монет
 циклов; выше ~3.5 — перегрев. И STH-MVRV — то же для недавних
 покупателей: ниже 1 — они в среднем в минусе.
 
-Откуда брать свежие уровни
----------------------------
-Бесплатного API у Glassnode нет, поэтому уровни задаются вручную
-(флаги --realized, --sth, --lth) и ВСЕГДА печатаются с датой.
-Значения по умолчанию — Glassnode на 1 декабря 2026 года, они
-устаревают с каждым днём: обновляйте их перед запуском со свежих
-источников — bitcoinhub.asia (раздел on-chain, данные BGeometrics),
-CoinGlass (STH-MVRV), faro.io (данные Glassnode).
+Как находить уровни — определённая процедура (проверена 3 декабря 2026)
+-----------------------------------------------------------------------
+Один запуск — один источник; источник и дата печатаются вместе с уровнями.
+1. ОСНОВНОЙ ПУТЬ — BGeometrics REST API, ключ не нужен:
+   GET https://api.bgeometrics.com/v1/realized-price/last
+   GET https://api.bgeometrics.com/v1/sth-realized-price/last
+   GET https://api.bgeometrics.com/v1/lth-realized-price/last
+   GET https://api.bgeometrics.com/v1/mvrv/last
+   Ответ: {"d": "2026-11-26", "realizedPrice": 52992.81, "delayed": true, ...}.
+   Бесплатный тариф: 10 запросов/час, 15/день; значения с задержкой
+   7 дней ("delayed": true) — дата уровня это поле "d", а не сегодня.
+   Уровень недельной давности годится для недельных звонков
+   (realized price движется ~$100 в неделю), но дата печатается
+   всегда. Платный ключ убирает задержку. Флаг скрипта: --fetch-levels.
+2. ПЕРЕКРЁСТНАЯ ПРОВЕРКА / ЗАПАСНОЙ ПУТЬ для realized price —
+   CoinMetrics community API, ключ не нужен:
+   GET https://community-api.coinmetrics.io/v4/timeseries/asset-metrics
+       ?assets=btc&metrics=CapMVRVCur,PriceUSD&frequency=1d
+       &start_time=<дата>&end_time=<дата>  (10 запросов/6 сек, лаг 1 день)
+   realized price = PriceUSD / CapMVRVCur. Проверено 1 декабря 2026:
+   $52,846 против $52,827 у BGeometrics (разница $19). STH/LTH
+   здесь нет — только realized price. Если realized price
+   у BGeometrics и CoinMetrics расходятся больше чем на 2% —
+   стоп, не усреднять, сказать об этом.
+3. ВРУЧНУЮ, ТОЛЬКО ЕСЛИ ОБА API НЕДОСТУПНЫ — датированные значения
+   Glassnode из перепечаток с указанием источника и даты
+   (bitcoinhub.asia, faro.io, страница STH-MVRV на CoinGlass).
+   DefiLlama НЕ несёт метрики себестоимости (только комиссии/TVL/
+   стейблы) — для этих уровней он не источник. OnChainLab показывает
+   все три уровня, но данные там не обновлялись с 16 октября 2026 —
+   для живых уровней не использовать.
 
 Откуда взяты значения по умолчанию (проверено 3 декабря 2026):
 - realized $52,827 — bitcoinhub.asia (BGeometrics / bitcoin-data.com),
@@ -67,7 +90,9 @@ CoinGlass (STH-MVRV), faro.io (данные Glassnode).
 
 import argparse
 import datetime as dt
+import json
 import sys
+import urllib.request
 
 import matplotlib
 matplotlib.use("Agg")  # без окна: скрипт работает и на сервере
@@ -98,21 +123,92 @@ def money(x: float) -> str:
     return f"${x:,.0f}"
 
 
+def _get_json(url: str, timeout: int = 30):
+    """Один GET, возвращает dict или None при любой ошибке."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "muse/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except Exception as e:  # noqa: BLE001 — любой сбой сети = fallback, не падение
+        print(f"  не удалось получить {url}: {e}", file=sys.stderr)
+        return None
+
+
+def fetch_levels():
+    """Уровни себестоимости по определённой процедуре (см. docstring).
+
+    Возвращает (levels, vendor, levels_date):
+    levels — dict с ключами realized/sth/lth (может быть неполным);
+    vendor — строка источника для печати; levels_date — дата уровней.
+    Порядок: BGeometrics API -> CoinMetrics (только realized) ->
+    пусто (тогда main берёт флаги/умолчания и честно пишет об этом).
+    """
+    # 1. BGeometrics: все три уровня + MVRV, одним источником.
+    slugs = {"realized": ("realized-price", "realizedPrice"),
+             "sth": ("sth-realized-price", "sthRealizedPrice"),
+             "lth": ("lth-realized-price", "lthRealizedPrice")}
+    levels, dates = {}, set()
+    for key, (slug, field) in slugs.items():
+        d = _get_json(f"https://api.bgeometrics.com/v1/{slug}/last")
+        if d and field in d:
+            levels[key] = float(d[field])
+            dates.add(str(d.get("d", "")))
+    if len(levels) == 3:
+        date = dates.pop() if len(dates) == 1 else " / ".join(sorted(dates))
+        return levels, "BGeometrics API, free tier (данные с задержкой 7 дней)", date
+
+    # 2. CoinMetrics community: только realized price, как PriceUSD / MVRV.
+    end = dt.date.today()
+    start = end - dt.timedelta(days=4)
+    url = ("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
+           f"?assets=btc&metrics=CapMVRVCur,PriceUSD&frequency=1d"
+           f"&start_time={start}&end_time={end}")
+    d = _get_json(url)
+    rows = (d or {}).get("data", [])
+    if rows:
+        last = rows[-1]
+        realized = float(last["PriceUSD"]) / float(last["CapMVRVCur"])
+        levels.setdefault("realized", realized)
+        date = str(last["time"])[:10]
+        return levels, "CoinMetrics community (realized выведен как цена / MVRV)", date
+
+    # 3. Оба API недоступны — main возьмёт флаги/умолчания.
+    return {}, "", ""
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--realized", type=float, default=DEFAULTS["realized"],
+    p.add_argument("--realized", type=float, default=None,
                    help="realized price (средняя себестоимость всех монет)")
-    p.add_argument("--sth", type=float, default=DEFAULTS["sth"],
+    p.add_argument("--sth", type=float, default=None,
                    help="STH realized price (себестоимость недавних покупателей, <155 дней)")
-    p.add_argument("--lth", type=float, default=DEFAULTS["lth"],
+    p.add_argument("--lth", type=float, default=None,
                    help="LTH realized price (себестоимость долгосрочных держателей, 155+ дней)")
-    p.add_argument("--levels-date", default=DEFAULTS["levels_date"],
+    p.add_argument("--levels-date", default=None,
                    help="дата, на которую даны уровни (YYYY-MM-DD)")
+    p.add_argument("--fetch-levels", action="store_true",
+                   help="взять уровни из API по определённой процедуре "
+                        "(BGeometrics, запас — CoinMetrics); ручные флаги "
+                        "имеют приоритет над fetched")
     p.add_argument("--days", type=int, default=365,
                    help="сколько дней цены показать (по умолчанию 365)")
     p.add_argument("--out", default="btc_cost_basis.png",
                    help="куда сохранить график (PNG)")
     args = p.parse_args()
+
+    # --- Уровни: ручной флаг > fetched из API > умолчания 1 дек 2026. ---
+    fetched, vendor, fetched_date = {}, "", ""
+    if args.fetch_levels:
+        fetched, vendor, fetched_date = fetch_levels()
+    realized = args.realized if args.realized is not None else fetched.get("realized", DEFAULTS["realized"])
+    sth = args.sth if args.sth is not None else fetched.get("sth", DEFAULTS["sth"])
+    lth = args.lth if args.lth is not None else fetched.get("lth", DEFAULTS["lth"])
+    levels_date = args.levels_date or fetched_date or DEFAULTS["levels_date"]
+    if not vendor:
+        vendor = "вручную: значения по умолчанию Glassnode 1 дек 2026"
+    manual = [k for k, v in (("realized", args.realized), ("sth", args.sth), ("lth", args.lth)) if v is not None]
+    if manual and fetched:
+        vendor += f" (ручной флаг переопределил: {', '.join(manual)})"
 
     # --- Живая цена: дневные закрытия BTC-USD с Yahoo Finance. ---
     daily = yf.download("BTC-USD", period=f"{args.days}d", interval="1d",
@@ -128,22 +224,21 @@ def main() -> int:
     ma30w = float(weekly.rolling(30).mean().iloc[-1])
 
     # MVRV считается из живой цены и заданных уровней — всегда актуальный.
-    mvrv = price / args.realized
-    sth_mvrv = price / args.sth
+    mvrv = price / realized
+    sth_mvrv = price / sth
 
     # --- Печать цифр в текст (для голоса текст надёжнее, чем озвучка чисел). ---
     print(f"BTC {money(price)} на {last_day} (дневное закрытие Yahoo Finance)")
-    print(f"Уровни себестоимости на {args.levels_date} (Glassnode):")
-    print(f"  источник: realized — bitcoinhub.asia (BGeometrics); STH/LTH — сводка Glassnode 1 дек 2026")
-    print(f"  realized price (все монеты)      {money(args.realized)} — опора")
-    print(f"  STH realized (покупатели <155 дн) {money(args.sth)} — сопротивление сверху")
-    print(f"  LTH realized (держатели 155+ дн)  {money(args.lth)} — глубокая опора")
+    print(f"Уровни себестоимости на {levels_date} — источник: {vendor}")
+    print(f"  realized price (все монеты)      {money(realized)} — опора")
+    print(f"  STH realized (покупатели <155 дн) {money(sth)} — сопротивление сверху")
+    print(f"  LTH realized (держатели 155+ дн)  {money(lth)} — глубокая опора")
     print(f"  MVRV (цена / realized)            {mvrv:.2f} — 1.0 значит средний держатель в ноль")
     print(f"  STH-MVRV (цена / STH)             {sth_mvrv:.2f} — ниже 1: недавние покупатели в минусе")
     print(f"  30-недельная средняя              {money(ma30w)} (цена {((price / ma30w - 1) * 100):+.1f}% к ней)")
-    print(f"  Расстояние до realized:           {((price / args.realized - 1) * 100):+.1f}%")
-    print(f"  Расстояние до STH (стена сверху): {((price / args.sth - 1) * 100):+.1f}%")
-    print(f"  Расстояние до LTH:                {((price / args.lth - 1) * 100):+.1f}%")
+    print(f"  Расстояние до realized:           {((price / realized - 1) * 100):+.1f}%")
+    print(f"  Расстояние до STH (стена сверху): {((price / sth - 1) * 100):+.1f}%")
+    print(f"  Расстояние до LTH:                {((price / lth - 1) * 100):+.1f}%")
 
     # --- График: подписи стоят прямо на уровнях, легенды нет. ---
     fig, ax = plt.subplots(figsize=(12, 6.5))
@@ -154,13 +249,13 @@ def main() -> int:
             color="#666666", lw=1.2, ls="--")
 
     # Три ончейн-уровня: горизонтальные линии через весь график.
-    ax.axhline(args.sth, color=COLORS["sth"], lw=1.6, ls="-")
-    ax.axhline(args.realized, color=COLORS["realized"], lw=1.8, ls="-")
-    ax.axhline(args.lth, color=COLORS["lth"], lw=1.6, ls="-")
+    ax.axhline(sth, color=COLORS["sth"], lw=1.6, ls="-")
+    ax.axhline(realized, color=COLORS["realized"], lw=1.8, ls="-")
+    ax.axhline(lth, color=COLORS["lth"], lw=1.6, ls="-")
 
     # Зона опоры между realized и LTH — светло-зелёная полоса.
-    ax.axhspan(args.lth, args.realized, color=COLORS["realized"], alpha=0.08)
-    ax.text(daily.index[int(len(daily) * 0.02)], (args.lth + args.realized) / 2,
+    ax.axhspan(lth, realized, color=COLORS["realized"], alpha=0.08)
+    ax.text(daily.index[int(len(daily) * 0.02)], (lth + realized) / 2,
             "зона опоры", color=COLORS["realized"], fontsize=10, va="center")
 
     # Подписи прямо на линиях, каждая цветом своей линии, с белой
@@ -169,11 +264,11 @@ def main() -> int:
     # STH — слева над линией, MA — справа под линией.
     x_left = daily.index[int(len(daily) * 0.02)]
     label_box = dict(facecolor="white", edgecolor="none", alpha=0.75, pad=1.5)
-    ax.text(x_left, args.sth, f"STH realized — сопротивление ({money(args.sth)})",
+    ax.text(x_left, sth, f"STH realized — сопротивление ({money(sth)})",
             color=COLORS["sth"], fontsize=10, va="bottom", bbox=label_box)
-    ax.text(x_left, args.realized, f"Realized price — опора ({money(args.realized)})",
+    ax.text(x_left, realized, f"Realized price — опора ({money(realized)})",
             color=COLORS["realized"], fontsize=10, va="bottom", bbox=label_box)
-    ax.text(x_left, args.lth, f"LTH realized — глубокая опора ({money(args.lth)})",
+    ax.text(x_left, lth, f"LTH realized — глубокая опора ({money(lth)})",
             color=COLORS["lth"], fontsize=10, va="top", bbox=label_box)
     ax.annotate(f"30-недельная средняя ({money(ma30w)})", (weekly.index[-1], ma30w),
                 xytext=(-8, -16), textcoords="offset points", fontsize=10,
@@ -191,7 +286,7 @@ def main() -> int:
                 color="#222222", ha="right", va="top", bbox=label_box)
 
     ax.set_title(f"BTC — цена и ончейн-уровни себестоимости\n"
-                 f"уровни на {args.levels_date}, цена на {last_day}", fontsize=13)
+                 f"уровни на {levels_date}, цена на {last_day}", fontsize=13)
     ax.set_ylabel("USD")
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax.grid(True, alpha=0.3)
