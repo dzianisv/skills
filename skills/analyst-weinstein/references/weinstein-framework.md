@@ -9,6 +9,20 @@ Use this as the timing checklist. It is a paraphrase of Weinstein's public metho
 - **Mansfield relative strength (RS).** The stock's price divided by the index's price, plotted as a line and judged against its own long average (the 52-week average of the ratio acts as the zero line). RS above its average and rising = the stock is beating the market — required for a buy. RS below its average and falling = avoid, whatever the chart alone says. Weinstein never buys a stock with poor relative strength.
 - **Volume confirms.** Advances should run on expanding volume, declines and bases on contracting volume. The reverse pattern — heavy volume on down-moves, light volume on rallies — is distribution: institutions leaving.
 - **Support and resistance.** Prior highs above the price are overhead supply: buyers from the top who will sell to break even. The cleanest breakouts run into little or no overhead resistance. Prior lows below are support; a stage is only safe while its support holds.
+- **On-chain cost-basis levels (BTC/crypto only — see the dedicated section below).** The blockchain publishes where holders bought: realized price (aggregate cost basis, support), STH realized price (recent buyers' cost, overhead resistance), LTH realized price (deeper support), MVRV. They refine the support/resistance input; they never replace the stage call.
+
+## On-chain cost-basis levels (BTC/crypto only)
+
+For BTC, the blockchain itself publishes where holders bought — a support/resistance input stocks do not have. These levels refine the fifth input; they never change the stage label on their own.
+
+- **Realized price** = realized cap ÷ circulating supply: the average price at which every coin last moved on-chain — the aggregate cost basis of the whole network. Price at realized price = the average holder at breakeven. It acts as support; the first touch since March 2023 came Dec 3, 2026 ($52.8k). A weekly close below it puts the average holder underwater; in past bear markets price spent months below it, so the level is a test, not a floor.
+- **STH realized price** (coins moved < 155 days) = the average cost of recent buyers. Overhead resistance: rallies toward it meet sellers wanting breakeven (Dec 1, 2026: ~$71.5k; price sat ~27% below it).
+- **LTH realized price** (coins unmoved 155+ days) = the average cost of long-term holders. Deeper support below realized price (Dec 1, 2026: ~$48.2k).
+- **MVRV** = market value ÷ realized value. ~1.0 = breakeven; below 1 = bottom zone (past cycle bottoms); above ~3.5 = overheated. **STH-MVRV** < 1 = recent buyers underwater (Dec 1, 2026: 0.83, 5th percentile over 4 years; 11.6M BTC underwater, a record).
+- **Sources:** no free Glassnode API — fetch fresh each run from public dashboards/news and name the source + date: bitcoinhub.asia (BGeometrics / bitcoin-data.com), CoinGlass STH-MVRV, faro.io (Glassnode-derived). Never quote these levels from memory; they move with every coin that changes hands.
+- **Rule:** a level breaks only on a weekly close below it (rule 2). An intraday pierce that recovers is a test, not a break (Dec 3, 2026: BTC pierced $52k intraday to $50,730 on Coinbase and came back above $52k the same day — the realized-price level held on the weekly test).
+
+**Worked example — BTC, Dec 3, 2026** (levels Dec 1; price Dec 3, 21:53 +07): price $52,457, sitting on realized price ~$52,800; STH cost ~$71.5k and the 30-week MA $70.7k cluster as the overhead wall (~$71k); LTH cost ~$48.2k and round $50k as the next supports below; MVRV ~1.0. Stage 1 basing, −24.9% vs the 30-week MA. The on-chain levels say where the floor and the wall are; the stage says the downtrend has not reversed.
 
 ## Layer 0 — the market first ("the forest before the trees")
 
