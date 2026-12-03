@@ -22,8 +22,8 @@ Stocks have earnings; tokens do not. Translate, never force:
 
 Split the universe first: **chains** (ETH, SOL, TON, BTC, LINEA, STRK) and **protocols/apps** (HYPE, PUMP, JUP, ASTER). Never mix them in one ranking without labelling the type — their fee yields live in different worlds (chains <1%, protocols 5–47% on Dec 3, 2026).
 
-1. **TVL / market cap** — the P/B analogue. How much real capital is locked on the network per $1 of market cap. A stock, not a flow: adoption, not income. For chains also print **RWA / market cap** (RWA ex-stablecoins on the chain ÷ market cap; ETH 9.7% on Dec 3, 2026 from $18.9B RWA, May 2026 — other chains n/d unless measured). A high TVL / mcap with a near-zero fee yield means capital sits there without paying the holder.
-2. **Total fee / market cap** — the fee yield, the inverse of P/S on *gross* fees (annualized 30d fees ÷ market cap). Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. Then state separately who gets it: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fee yield ≠ holder yield; never present one as the other.
+1. **TVL / market cap** — the P/B analogue. How much real capital is locked on the network per $1 of market cap. A stock, not a flow: adoption, not income. Print it as a multiple (×), never as a percent — e.g. 0.35×, not 35%. The P/B-direction reading is the inverse, market cap / TVL, also in × (what the market pays per $1 locked). For chains also print **RWA / market cap** the same way, as a multiple (ETH 0.097× on Dec 3, 2026 from $18.9B RWA, May 2026 — other chains n/d unless measured). A high TVL / mcap with a near-zero fee yield means capital sits there without paying the holder.
+2. **Total fee / market cap** — the fee yield, the inverse of P/S on *gross* fees (annualized 30d fees ÷ market cap). Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. It is NOT staking and NOT holder income: it is what the network earns, and the holder receives 0 of it unless they stake (validators) or the protocol returns it via buyback/burn (HYPE). State who gets it next to the number, always: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fee yield ≠ holder yield; never present one as the other, and never print fee yield without its formula in the same line.
 
 ## Staking: count it once, and it is not earnings
 
@@ -67,14 +67,15 @@ Name the buyer type before the verdict, because each prices something different:
 
 ## Output format
 
-For each token, one compact block:
+For each token, one compact block. A portfolio table leads with what the holder actually wants to see first: average entry price, current price, change %, and staking yield where staking exists — before any ratio. Every ratio prints its formula in the same line; a bare number with no formula does not ship.
 
 - **Verdict:** BUY / HOLD / DON'T ADD — one line, with the P/S next to it.
+- **Entry vs current:** average entry price (invested ÷ qty), current price, change % — from the holder's own sheet when available, dated.
 - **P/S:** market cap / annualized protocol revenue, with both inputs, the window, the date, and the source.
-- **TVL / mcap (+ RWA / mcap for chains):** both inputs, date, source.
-- **Fee yield:** annualized gross fees / market cap, plus who receives the fees (holders / stakers / miners) — holder yield stated separately, 0 where the holder gets nothing.
+- **TVL / mcap (+ RWA / mcap for chains):** as a multiple (×), never a percent; both inputs, date, source.
+- **Fee yield:** annualized gross fees / market cap, plus who receives the fees (holders / stakers / miners) — holder yield stated separately, 0 where the holder gets nothing. Label it "not staking, not your income" in the line itself.
 - **P/E analogue:** only where a real-fee buyback/distribution exists; otherwise n/d with the reason.
-- **Staking:** nominal yield, issuance rate, real yield — three numbers, labelled, counted separately from P/S.
+- **Staking:** nominal yield, issuance rate, real yield — three numbers, labelled, counted separately from P/S. If no staking exists, print "no staking", never a made-up yield.
 - **RWA / adoption (for L1s):** RWA ex-stablecoins, chain share, stablecoin supply on chain, fees attributable to RWA/stablecoins if measurable, else n/d.
 - **What changes the verdict:** the fee growth or monetization that would have to appear, in numbers.
 
