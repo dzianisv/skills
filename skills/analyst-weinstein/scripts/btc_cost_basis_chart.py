@@ -134,6 +134,26 @@ def _get_json(url: str, timeout: int = 30):
         return None
 
 
+def fetch_fear_greed():
+    """Fear & Greed Index (alternative.me, без ключа).
+
+    Возвращает (value, classification, date) или None при сбое.
+    Печатается ПЕРВОЙ строкой вывода — перед ценой: настроение рынка
+    это контекст для всего остального. Шкала: <25 Extreme Fear,
+    25–44 Fear, 45–55 Neutral, 56–74 Greed, >75 Extreme Greed.
+    """
+    d = _get_json("https://api.alternative.me/fng/?limit=1&format=json")
+    rows = (d or {}).get("data", [])
+    if not rows:
+        return None
+    row = rows[0]
+    try:
+        date = dt.datetime.fromtimestamp(int(row["timestamp"]), dt.timezone.utc).date()
+    except (KeyError, ValueError, TypeError):
+        date = "дата неизвестна"
+    return int(row["value"]), str(row["value_classification"]), str(date)
+
+
 def fetch_levels():
     """Уровни себестоимости по определённой процедуре (см. docstring).
 
@@ -228,6 +248,12 @@ def main() -> int:
     sth_mvrv = price / sth
 
     # --- Печать цифр в текст (для голоса текст надёжнее, чем озвучка чисел). ---
+    # Fear & Greed — ПЕРВОЙ строкой: настроение рынка это контекст для всего.
+    fg = fetch_fear_greed()
+    if fg:
+        print(f"Fear & Greed: {fg[0]} — {fg[1]} ({fg[2]}, alternative.me)")
+    else:
+        print("Fear & Greed: н/д (alternative.me недоступен)")
     print(f"BTC {money(price)} на {last_day} (дневное закрытие Yahoo Finance)")
     print(f"Уровни себестоимости на {levels_date} — источник: {vendor}")
     print(f"  realized price (все монеты)      {money(realized)} — опора")
