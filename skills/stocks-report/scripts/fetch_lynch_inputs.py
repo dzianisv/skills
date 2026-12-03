@@ -20,7 +20,9 @@ What it fetches (per ticker):
 
 After fetching, it runs lynch_numbers.py (same directory) with the fetched
 price, forward EPS and growth, so the Lynch arithmetic still has exactly
-one source.
+one source — and passes the +1y consensus low/high forward EPS through,
+so the script also prints the PEG and fair-price range (Dec 3, 2026: the
+range is standard in every Lynch pass).
 
 Usage:
     ~/workspace/.stocks-venv/bin/python fetch_lynch_inputs.py --ticker GOOG
@@ -183,6 +185,9 @@ def main():
                "--growth", str(round(growth, 2)),
                "--growth-source",
                "Yahoo earnings estimates +1y, %s" % fetch_date]
+        if est["low"] is not None and est["high"] is not None:
+            cmd += ["--fwd-eps-low", str(round(est["low"], 2)),
+                    "--fwd-eps-high", str(round(est["high"], 2))]
         if div_yield is not None:
             cmd += ["--yield", str(round(div_yield, 2))]
         sys.stdout.flush()

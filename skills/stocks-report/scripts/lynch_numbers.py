@@ -14,6 +14,14 @@ EPS times the growth number (e.g. Yahoo forward EPS x Yahoo +1y growth).
 Growth is the forecast growth rate from the run's source, nothing else: this script
 takes exactly one growth input — the forecast — and no second one.
 
+PEG range (Dec 3, 2026, Den: the range is standard; PEG 1.0 is the standard
+fair price): pass --fwd-eps-low / --fwd-eps-high (the Yahoo +1y consensus
+low/high forward EPS) and the script also prints the PEG and fair-price
+range at constant growth. The range comes from the EPS spread only — Yahoo
+publishes no spread for the growth rate, so the range is the floor on the
+true analyst disagreement, not the full range: a pessimist gives both lower
+EPS and lower growth.
+
 Usage:
     python3 lynch_numbers.py --ticker GOOG --price 296.60 \
         --price-date "Dec 1, 2026 close" --fwd-eps 15.41 \
@@ -48,6 +56,12 @@ def main():
                         help="date/label of the price, e.g. 'Nov 30, 2026 close'")
     parser.add_argument("--fwd-eps", required=True, type=float,
                         help="forward EPS in $")
+    parser.add_argument("--fwd-eps-low", type=float, default=None,
+                        help="consensus low forward EPS in $, for the PEG "
+                             "range (with --fwd-eps-high)")
+    parser.add_argument("--fwd-eps-high", type=float, default=None,
+                        help="consensus high forward EPS in $, for the PEG "
+                             "range (with --fwd-eps-low)")
     parser.add_argument("--eps-source", required=True,
                         help="source of the forward EPS, e.g. "
                              "'Yahoo earnings estimates +1y, Dec 2026'")
@@ -69,6 +83,13 @@ def main():
         fail("--growth must be positive, got %s" % args.growth)
     if args.div_yield is not None and args.div_yield < 0:
         fail("--yield must not be negative, got %s" % args.div_yield)
+    if (args.fwd_eps_low is None) != (args.fwd_eps_high is None):
+        fail("--fwd-eps-low and --fwd-eps-high go together")
+    if args.fwd_eps_low is not None:
+        if args.fwd_eps_low <= 0 or args.fwd_eps_high <= 0:
+            fail("--fwd-eps-low/high must be positive")
+        if args.fwd_eps_low > args.fwd_eps_high:
+            fail("--fwd-eps-low must not exceed --fwd-eps-high")
 
     growth = args.growth  # percent points, e.g. 19.67 — the P/E at PEG 1.0
     fwd_pe = args.price / args.fwd_eps
@@ -101,6 +122,28 @@ def main():
           % (money(args.fwd_eps), args.growth * 2.0, money(fair_2)))
     print("  price vs fair PEG 1.0: %s vs %s = %+.1f%% %s fair"
           % (money(args.price), money(fair_1), pct_vs_fair, direction))
+    if args.fwd_eps_low is not None:
+        # Range from the analyst EPS spread at constant growth: the low EPS
+        # gives the high PEG (and low fair), the high EPS the low PEG.
+        pe_low = args.price / args.fwd_eps_low
+        pe_high = args.price / args.fwd_eps_high
+        peg_high = pe_low / growth
+        peg_low = pe_high / growth
+        fair_low = args.fwd_eps_low * growth
+        fair_high = args.fwd_eps_high * growth
+        print("  range (analyst EPS spread, growth held at %s%% — Yahoo "
+              "publishes no growth spread):" % args.growth)
+        print("    EPS low  %s -> fwd P/E %.2fx -> PEG %.2f -> "
+              "fair PEG 1.0 %s"
+              % (money(args.fwd_eps_low), pe_low, peg_high,
+                 money(fair_low)))
+        print("    EPS high %s -> fwd P/E %.2fx -> PEG %.2f -> "
+              "fair PEG 1.0 %s"
+              % (money(args.fwd_eps_high), pe_high, peg_low,
+                 money(fair_high)))
+        print("    PEG %.2f-%.2f, fair %s-%s (avg PEG %.2f, fair %s)"
+              % (peg_low, peg_high, money(fair_low), money(fair_high),
+                 peg, money(fair_1)))
 
 
 if __name__ == "__main__":
