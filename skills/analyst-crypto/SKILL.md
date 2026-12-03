@@ -33,6 +33,14 @@ RWA and fees are adoption and monetization — neither moves the token price by 
 - **Fees in percent answer "why hold".** State what the holder actually receives, in percent per year (holder yield from fees/buyback, staking yield separately). If it is attractive, the reason to hold is clear — print it. If it is near zero, say plainly that there is no clear reason to hold on income, and the thesis is only future monetization or price momentum.
 - **A bare adoption number never justifies holding.** A rising RWA or TVL with flat fees and no holder mechanism is a bet on future monetization — label it as one, with the fee growth it would require, in numbers.
 
+## Reference companies: own the chain through the equity (added Dec 3, 2026)
+
+Some chains have no token — their economics can only be owned through the listed company behind them. These references always print FIRST, above all other projects, on the same metrics, so a token is judged against the equity that owns the same adoption:
+
+- **Coinbase / Base.** Base has no token; its sequencer fees and tokenized-stock business accrue to Coinbase (earnings, buybacks). Metrics: COIN market cap / Base RWA, COIN market cap / Base annualized fees, COIN market cap / Base TVL. Dec 3, 2026 (examples only, re-fetch live): COIN $28.6B; Base RWA $5.38B (stables $4.65B + tokenized $0.73B) → 5.3×; Base fees $45.7M/yr → 626×.
+- **Robinhood / Robinhood Chain.** Same logic: the chain's fees and RWA accrue to Robinhood. Metrics: HOOD market cap / Robinhood Chain RWA, HOOD market cap / chain fees. Dec 3, 2026 (examples only): HOOD $67.9B; chain RWA ~$0.15B (tokenized stocks; stables n/d) → ~468×; chain fees n/d (DefiLlama has no series).
+- **Read them honestly.** A high equity multiple means the market prices the whole brokerage/exchange business, not just the chain — the chain is a small part of it. If a token's Mcap/RWA and Mcap/Fees beat the equity's, the token is the cheaper way to own that adoption; if they don't, say so. Dec 3, 2026: HYPE (2.5× / 21×) beat both equities on both metrics.
+
 ## Staking: count it once, and it is not earnings
 
 Staking yield is mostly new issuance plus a small slice of tips/fees. It is anti-dilution, not profit.
@@ -76,7 +84,7 @@ Name the buyer type before the verdict, because each prices something different:
 
 ## Output format
 
-For each token, one compact block. A portfolio table leads with the token, then Mcap/RWA, Mcap/Fees, and staking — then entry, current price, current value, PNL $ and PNL %, and Mcap/TVL. Every ratio prints its formula in the same line; a bare number with no formula does not ship. Base always appears as a reference chain row (adoption only, no mcap multiples).
+For each token, one compact block. A portfolio table leads with the token, then Mcap/RWA, Mcap/Fees, and staking — then entry, current price, current value, PNL $ and PNL %, and Mcap/TVL. Every ratio prints its formula in the same line; a bare number with no formula does not ship. Reference rows print FIRST, above all tokens: Coinbase (Base) and Robinhood (Robinhood Chain) with company mcap / chain RWA and company mcap / chain fees. Base also appears as a reference chain row (adoption only, no mcap multiples).
 
 - **Verdict:** BUY / HOLD / DON'T ADD — one line, with the P/S next to it.
 - **Entry vs current:** average entry price (invested ÷ qty), current price and current value, PNL $ and PNL % — from the holder's own records when available, dated.
