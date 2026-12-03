@@ -21,6 +21,28 @@ realized price — средняя себестоимость всех монет
   которые не двигались 155+ дней (долгосрочные держатели).
   Более глубокая опора под realized price.
 
+URPD — распределение предложения по цене (правая панель графика)
+----------------------------------------------------------------
+Три линии выше — это СРЕДНИЕ значения. URPD (UTXO Realized Price
+Distribution) показывает ВСЁ распределение: сколько монет в последний
+раз двигалось по каждой цене. Каждый столбик — корзина цен шириной
+$1,000, длина — сколько BTC в последний раз перешло из рук в руки
+именно по ценам из этой корзины.
+
+Как читать: высокий столбик = много монет куплено по этой цене.
+Когда цена возвращается к такому кластеру, его владельцы оказываются
+в нуле и часто продают — кластер работает сопротивлением сверху и
+опорой снизу. Низкие столбики между кластерами — «воздух»: там мало
+монет, и цена проходит такие зоны быстро. URPD не предсказывает,
+удержит ли уровень, — он показывает, где деньги, а поведение
+зависит от того, будут ли их продавать в безубыток.
+
+Источник: Bitview, GET https://bitview.space/api/urpd/all, ключ не
+нужен (проверено 3 декабря 2026: дата 2026-12-03, предложение
+~20,12 млн BTC, 33 304 сырые ценовые точки). Скрипт агрегирует их
+в корзины по $1,000 и печатает топ-5 кластеров в текст. Если Bitview
+недоступен, график рисуется без правой панели — уровни не пропадают.
+
 Плюс скрипт печатает MVRV — отношение цены к realized price:
 около 1.0 — средний держатель в ноль; ниже 1 — зона дна прошлых
 циклов; выше ~3.5 — перегрев. И STH-MVRV — то же для недавних
@@ -154,6 +176,32 @@ def fetch_fear_greed():
     return int(row["value"]), str(row["value_classification"]), str(date)
 
 
+def fetch_urpd(bucket=1000):
+    """URPD — предложение по цене последней сделки (Bitview, без ключа).
+
+    GET https://bitview.space/api/urpd/all — ~33 тыс. сырых ценовых
+    точек (цена, по которой каждая группа монет двигалась в последний
+    раз); агрегируем в корзины по $1,000, суммируя предложение.
+    Возвращает (dict bucket_low -> supply BTC, date, close, total_supply)
+    или None при сбое. Проверено 3 декабря 2026.
+    """
+    d = _get_json("https://bitview.space/api/urpd/all")
+    if not d or "buckets" not in d:
+        return None
+    bk = d["buckets"]
+    prices, supply = bk.get("price", []), bk.get("supply", [])
+    if not prices or len(prices) != len(supply):
+        return None
+    prof = {}
+    for p, s in zip(prices, supply):
+        b = int(float(p) // bucket) * bucket
+        prof[b] = prof.get(b, 0.0) + float(s)
+    total = float(d.get("supply", 0.0)) or sum(prof.values())
+    if not prof or total <= 0:
+        return None
+    return prof, str(d.get("date", "")), float(d.get("close", 0.0)), total
+
+
 def fetch_levels():
     """Уровни себестоимости по определённой процедуре (см. docstring).
 
@@ -266,8 +314,26 @@ def main() -> int:
     print(f"  Расстояние до STH (стена сверху): {((price / sth - 1) * 100):+.1f}%")
     print(f"  Расстояние до LTH:                {((price / lth - 1) * 100):+.1f}%")
 
+    # URPD — распределение предложения; берётся всегда, не только с --fetch-levels.
+    urpd = fetch_urpd()
+    if urpd:
+        prof, urpd_date, urpd_close, total_supply = urpd
+        ranked = sorted(prof.items(), key=lambda kv: -kv[1])
+        print(f"URPD (Bitview, {urpd_date}): предложение по цене последней сделки, всего {total_supply:,.0f} BTC")
+        for b, v in ranked[:5]:
+            print(f"  {money(b)}-{money(b + 1000)}: {v:,.0f} BTC ({100 * v / total_supply:.1f}% предложения)")
+    else:
+        print("URPD: н/д (Bitview недоступен)")
+
     # --- График: подписи стоят прямо на уровнях, легенды нет. ---
-    fig, ax = plt.subplots(figsize=(12, 6.5))
+    # С URPD — две панели с общей осью цены: слева цена, справа распределение.
+    # Без URPD — одна панель, как раньше.
+    if urpd:
+        fig, (ax, ax_u) = plt.subplots(1, 2, figsize=(14, 6.5), sharey=True,
+                                       gridspec_kw={"width_ratios": [3, 1], "wspace": 0.05})
+    else:
+        fig, ax = plt.subplots(figsize=(12, 6.5))
+        ax_u = None
     ax.plot(daily.index, daily.values, color="#222222", lw=1.4)
 
     # 30-недельная средняя — пунктиром, чтобы не спорить с уровнями себестоимости.
@@ -310,6 +376,27 @@ def main() -> int:
     ax.annotate("BTC, дневные закрытия", (daily.index[-1], price),
                 xytext=(-10, -22), textcoords="offset points", fontsize=10,
                 color="#222222", ha="right", va="top", bbox=label_box)
+
+    # --- Правая панель: URPD — столбики предложения по цене. ---
+    # Общая ось цены: видно, где цена относительно кластеров монет.
+    if ax_u is not None and urpd:
+        prof, urpd_date, urpd_close, total_supply = urpd
+        ymin, ymax = ax.get_ylim()
+        bars = sorted((b, v) for b, v in prof.items() if ymin <= b < ymax)
+        if bars:
+            ax_u.barh([b + 500 for b, v in bars], [v for b, v in bars],
+                      height=900, color="#5b8def")
+            top_b, top_v = max(bars, key=lambda kv: kv[1])
+            ax_u.barh([top_b + 500], [top_v], height=900, color="#e06565")
+            # Место под подпись: расширяем ось, чтобы текст не обрезался краем.
+            ax_u.set_xlim(0, max(v for _, v in bars) * 1.45)
+            ax_u.annotate(f"{money(top_b)}: {top_v:,.0f} BTC\n({100 * top_v / total_supply:.1f}%)",
+                          (top_v, top_b + 500), xytext=(8, 0),
+                          textcoords="offset points", fontsize=9, va="center")
+        ax_u.set_xlabel("URPD: предложение, BTC")
+        ax_u.set_title(f"URPD на {urpd_date}", fontsize=11)
+        ax_u.tick_params(axis="y", labelleft=False)
+        ax_u.grid(True, axis="x", alpha=0.3)
 
     ax.set_title(f"BTC — цена и ончейн-уровни себестоимости\n"
                  f"уровни на {levels_date}, цена на {last_day}", fontsize=13)
