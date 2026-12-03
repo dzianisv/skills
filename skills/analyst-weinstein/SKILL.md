@@ -37,6 +37,8 @@ This layer judges **TIMING only — it never overrides a fundamentals verdict, i
 
 Prints, per ticker plus the index (SPY) first: last weekly close, 30-week MA, price vs MA %, MA slope over 10 weeks, up/down-week volume averages (12w), RS vs the index (26-week change + position vs its 52-week average), overhead resistance (distance from the 52-week high), and the mechanical stage call per the framework's operational definitions. Definitions are fixed in the framework file so every run — script or hand call — is identical.
 
+On-chain cost-basis chart (BTC): `scripts/btc_cost_basis_chart.py` draws daily closes with the realized / STH / LTH levels and the 30-week MA, all labeled in Russian, and prints the numbers in text. What each level means, where to refresh them, and how to run it live in the script's docstring (Russian). Levels default to Glassnode Dec 1, 2026 — refresh them before running from bitcoinhub.asia / CoinGlass / faro.io (flags `--realized`, `--sth`, `--lth`, `--levels-date`). Run with the stocks venv python: `/home/hatch/workspace/.stocks-venv/bin/python scripts/btc_cost_basis_chart.py --out btc_cost_basis.png`.
+
 ## Operating Rules
 
 1. Every number is dated; the stage call names the week of the last close used. An undated stage call is a fabrication.
