@@ -18,6 +18,11 @@ fetch_lynch_inputs.py: the earnings-estimate table, +1y row). Pass
 share count always come from the run (Den / his records / his sheet) —
 never hardcoded here.
 
+For a dividend payer pass --yield: the fair comparison and the implied
+EPS then use growth + yield (the div-adj basis), so a slow grower is
+not judged against the degenerate plain fair at sub-1% growth
+(Dec 3, 2026, Den — the CMCSA $2.18 fair).
+
 Usage:
     ~/workspace/.stocks-venv/bin/python implied_lynch.py \\
         --ticker GOOG --price 303
@@ -98,6 +103,10 @@ def main():
                              "(default: fetch from Yahoo)")
     parser.add_argument("--growth-source", default=None,
                         help="source of the growth rate")
+    parser.add_argument("--yield", dest="div_yield", type=float, default=None,
+                        help="dividend yield in percent — when given, the "
+                             "fair comparison and implied EPS use growth + "
+                             "yield (div-adj basis)")
     parser.add_argument("--shares", type=float, default=None,
                         help="number of shares to sell")
     parser.add_argument("--cost-basis", type=float, default=None,
@@ -142,18 +151,25 @@ def main():
         print("error: --fwd-eps and --growth must be positive",
               file=sys.stderr)
         sys.exit(2)
+    if args.div_yield is not None and args.div_yield < 0:
+        print("error: --yield must not be negative", file=sys.stderr)
+        sys.exit(2)
 
-    fair = args.fwd_eps * args.growth
+    # Dividend-adjusted basis: when a yield is given, the fair price and
+    # the implied EPS use growth + yield — the same basis as div-adj PEG.
+    base = (args.growth + args.div_yield
+            if args.div_yield is not None else args.growth)
+    fair = args.fwd_eps * base
     vs_fair = (args.price - fair) / fair * 100.0
 
     # Implied forward EPS if growth comes in as forecast.
-    implied_eps = args.price / args.growth
+    implied_eps = args.price / base
     eps_shortfall = (implied_eps - args.fwd_eps) / args.fwd_eps * 100.0
 
     # Implied growth if forward EPS comes in as forecast.
     implied_growth = args.price / args.fwd_eps
-    growth_shortfall_pp = implied_growth - args.growth
-    growth_shortfall = growth_shortfall_pp / args.growth * 100.0
+    growth_shortfall_pp = implied_growth - base
+    growth_shortfall = growth_shortfall_pp / base * 100.0
 
     print("%s — selling at %s (%s)"
           % (args.ticker, money(args.price), args.price_date))
@@ -162,18 +178,30 @@ def main():
                                         args.eps_source))
     print("    growth       %.2f%% (%s)" % (args.growth,
                                             args.growth_source))
-    print("  fair PEG 1.0 = %s x %.2f%% = %s"
-          % (money(args.fwd_eps), args.growth, money(fair)))
+    if args.div_yield is not None:
+        print("    yield        %.2f%% (div-adj basis: growth + yield = %.2f%%)"
+              % (args.div_yield, base))
+    if args.div_yield is not None:
+        print("  fair PEG 1.0 (div-adj) = %s x (%.2f%% + %.2f%%) = %s"
+              % (money(args.fwd_eps), args.growth, args.div_yield,
+                 money(fair)))
+    else:
+        print("  fair PEG 1.0 = %s x %.2f%% = %s"
+              % (money(args.fwd_eps), args.growth, money(fair)))
     print("  sale price vs fair: %s vs %s = %.1f%% %s"
           % (money(args.price), money(fair), abs(vs_fair),
              "below fair" if vs_fair < 0 else "above fair"))
     print("  ANSWER: selling at %s implies forward EPS %s"
           % (money(args.price), money(implied_eps)))
-    print("    i.e. %.1f%% below the %s consensus"
-          % (eps_shortfall, money(args.fwd_eps)))
+    print("    i.e. %.1f%% %s the %s consensus"
+          % (abs(eps_shortfall),
+             "below" if eps_shortfall < 0 else "above",
+             money(args.fwd_eps)))
     print("  or, same thing as growth: implied growth %.2f%% "
-          "(%.2fpp below forecast, %.1f%%)"
-          % (implied_growth, growth_shortfall_pp, growth_shortfall))
+          "(%.2fpp %s forecast, %.1f%%)"
+          % (implied_growth, abs(growth_shortfall_pp),
+             "below" if growth_shortfall_pp < 0 else "above",
+             abs(growth_shortfall)))
 
     if args.shares is not None:
         proceeds = args.price * args.shares
@@ -205,12 +233,13 @@ def main():
     for miss in (5, 10, 15):
         eps = args.fwd_eps * (1 - miss / 100.0)
         print("    EPS -%d%% (%s) -> fair %s"
-              % (miss, money(eps), money(eps * args.growth)))
+              % (miss, money(eps), money(eps * base)))
     print("  fair price if growth comes in lower:")
     for cut in (2, 5):
         g = args.growth - cut
+        total = g + args.div_yield if args.div_yield is not None else g
         print("    growth %.2f%% (-%dpp) -> fair %s"
-              % (g, cut, money(args.fwd_eps * g)))
+              % (g, cut, money(args.fwd_eps * total)))
 
 
 if __name__ == "__main__":

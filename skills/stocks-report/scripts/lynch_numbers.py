@@ -12,7 +12,12 @@ Fair price is forward EPS x forecast forward EPS growth (PEG 1.0):
 a PEG of 1.0 means the P/E equals the growth rate, so the fair price is
 EPS times the growth number (e.g. Yahoo forward EPS x Yahoo +1y growth).
 Growth is the forecast growth rate from the run's source, nothing else: this script
-takes exactly one growth input — the forecast — and no second one.
+takes exactly one growth input — the forecast — and no second one. The script
+also prints the market-implied growth (price ÷ forward EPS): the growth rate
+the market prices in at the current price, next to the analysts' forecast
+growth — a derived read-out from the same inputs, not a second growth input
+(Dec 3, 2026, Den: the report must print both what growth analysts expect
+and what growth the market expects at the current price).
 
 PEG range (Dec 3, 2026, Den: the range is standard; PEG 1.0 is the standard
 fair price): pass --fwd-eps-low / --fwd-eps-high (the Yahoo +1y consensus
@@ -21,6 +26,17 @@ range at constant growth. The range comes from the EPS spread only — Yahoo
 publishes no spread for the growth rate, so the range is the floor on the
 true analyst disagreement, not the full range: a pessimist gives both lower
 EPS and lower growth.
+
+Dividend-adjusted fair (Dec 3, 2026, Den — the CMCSA $2.18 fair): when
+--yield is given, the script also prints the dividend-adjusted fair
+prices: forward EPS x (growth + yield) at div-adj PEG 1.0 / 0.5 / 2.0.
+That is the same formula with the yield included, exactly as the
+div-adj PEG already divides by (growth + yield). For a dividend-paying
+slow grower the div-adj fair is the operative one: the plain fair is
+forward EPS x growth, so at sub-1% growth it collapses to ~$0 and is
+degenerate — the script labels it as such and it must never be the
+headline or a level. The script prints both; the skill decides which
+one is the verdict measure for the name's category.
 
 Usage:
     python3 lynch_numbers.py --ticker GOOG --price 296.60 \
@@ -120,8 +136,43 @@ def main():
           % (money(args.fwd_eps), args.growth * 0.5, money(fair_05)))
     print("  fair PEG 2.0 = %s x %s%% = %s"
           % (money(args.fwd_eps), args.growth * 2.0, money(fair_2)))
+    if args.div_yield is not None:
+        # Dividend-adjusted fair: same formula with the yield included —
+        # at div-adj PEG 1.0 the P/E equals growth + yield. For a
+        # dividend-paying slow grower this is the operative fair.
+        div_total = args.growth + args.div_yield
+        fair_div_1 = args.fwd_eps * div_total
+        fair_div_05 = fair_div_1 * 0.5
+        fair_div_2 = fair_div_1 * 2.0
+        pct_div = (args.price - fair_div_1) / fair_div_1 * 100.0
+        direction_div = "above" if pct_div >= 0 else "below"
+        print("  fair PEG 1.0 (div-adj) = %s x (%.2f%% + %.2f%%) = %s"
+              % (money(args.fwd_eps), args.growth, args.div_yield,
+                 money(fair_div_1)))
+        print("  fair PEG 0.5 (div-adj) = %s" % money(fair_div_05))
+        print("  fair PEG 2.0 (div-adj) = %s" % money(fair_div_2))
+        print("  price vs fair PEG 1.0 (div-adj): %s vs %s = %+.1f%% %s fair"
+              % (money(args.price), money(fair_div_1), pct_div,
+                 direction_div))
+    if args.growth < 1.0:
+        # Plain fair is forward EPS x ~0: degenerate, never a level.
+        print("  NOTE: plain fair is degenerate at sub-1% growth "
+              "(fair = EPS x ~0) — for a dividend payer use the "
+              "div-adj fair above; with no yield there is no usable fair")
     print("  price vs fair PEG 1.0: %s vs %s = %+.1f%% %s fair"
           % (money(args.price), money(fair_1), pct_vs_fair, direction))
+    # Market-implied growth (Dec 3, 2026, Den: print what growth the market
+    # expects at the current price, next to what analysts expect). At PEG 1.0
+    # fair = EPS x growth, so the growth priced in by the market is
+    # price / forward EPS. Derived from the same inputs, not a second input.
+    implied_growth = args.price / args.fwd_eps
+    gap = args.growth - implied_growth
+    gap_word = "less" if gap >= 0 else "more"
+    print("  market-implied growth = %s / %s = %.2f%%"
+          % (money(args.price), money(args.fwd_eps), implied_growth))
+    print("    (the growth the market prices in at the current price; "
+          "analysts expect %.2f%% — the market prices %.2fpp %s)"
+          % (args.growth, abs(gap), gap_word))
     if args.fwd_eps_low is not None:
         # Range from the analyst EPS spread at constant growth: the low EPS
         # gives the high PEG (and low fair), the high EPS the low PEG.
@@ -144,6 +195,24 @@ def main():
         print("    PEG %.2f-%.2f, fair %s-%s (avg PEG %.2f, fair %s)"
               % (peg_low, peg_high, money(fair_low), money(fair_high),
                  peg, money(fair_1)))
+        if args.div_yield is not None:
+            div_total = args.growth + args.div_yield
+            div_adj = fwd_pe / div_total
+            peg_div_high = pe_low / div_total
+            peg_div_low = pe_high / div_total
+            fair_div_1 = args.fwd_eps * div_total
+            fair_div_low = args.fwd_eps_low * div_total
+            fair_div_high = args.fwd_eps_high * div_total
+            print("    div-adj: EPS low %s -> PEG %.2f -> fair (div-adj) %s"
+                  % (money(args.fwd_eps_low), peg_div_high,
+                     money(fair_div_low)))
+            print("    div-adj: EPS high %s -> PEG %.2f -> fair (div-adj) %s"
+                  % (money(args.fwd_eps_high), peg_div_low,
+                     money(fair_div_high)))
+            print("    div-adj PEG %.2f-%.2f, fair (div-adj) %s-%s "
+                  "(avg div-adj PEG %.2f, fair %s)"
+                  % (peg_div_low, peg_div_high, money(fair_div_low),
+                     money(fair_div_high), div_adj, money(fair_div_1)))
 
 
 if __name__ == "__main__":
