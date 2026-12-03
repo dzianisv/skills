@@ -128,26 +128,39 @@ def main() -> int:
     print(f"  Расстояние до STH (стена сверху): {((price / args.sth - 1) * 100):+.1f}%")
     print(f"  Расстояние до LTH:                {((price / args.lth - 1) * 100):+.1f}%")
 
-    # --- График. ---
+    # --- График: подписи стоят прямо на уровнях, легенды нет. ---
     fig, ax = plt.subplots(figsize=(12, 6.5))
-    ax.plot(daily.index, daily.values, color="#222222", lw=1.4, label="BTC, дневные закрытия")
+    ax.plot(daily.index, daily.values, color="#222222", lw=1.4)
 
     # 30-недельная средняя — пунктиром, чтобы не спорить с уровнями себестоимости.
     ax.plot(weekly.index, weekly.rolling(30).mean().values,
-            color="#666666", lw=1.2, ls="--", label=f"30-недельная средняя ({money(ma30w)})")
+            color="#666666", lw=1.2, ls="--")
 
     # Три ончейн-уровня: горизонтальные линии через весь график.
-    ax.axhline(args.sth, color=COLORS["sth"], lw=1.6, ls="-",
-               label=f"STH realized — сопротивление ({money(args.sth)})")
-    ax.axhline(args.realized, color=COLORS["realized"], lw=1.8, ls="-",
-               label=f"Realized price — опора ({money(args.realized)})")
-    ax.axhline(args.lth, color=COLORS["lth"], lw=1.6, ls="-",
-               label=f"LTH realized — глубокая опора ({money(args.lth)})")
+    ax.axhline(args.sth, color=COLORS["sth"], lw=1.6, ls="-")
+    ax.axhline(args.realized, color=COLORS["realized"], lw=1.8, ls="-")
+    ax.axhline(args.lth, color=COLORS["lth"], lw=1.6, ls="-")
 
     # Зона опоры между realized и LTH — светло-зелёная полоса.
     ax.axhspan(args.lth, args.realized, color=COLORS["realized"], alpha=0.08)
     ax.text(daily.index[int(len(daily) * 0.02)], (args.lth + args.realized) / 2,
             "зона опоры", color=COLORS["realized"], fontsize=10, va="center")
+
+    # Подписи прямо на линиях, каждая цветом своей линии, с белой
+    # подложкой, чтобы линия цены не перечеркивала текст. STH и MA
+    # идут рядом (~$71,5k и ~$70,7k), поэтому их разводим по краям:
+    # STH — слева над линией, MA — справа под линией.
+    x_left = daily.index[int(len(daily) * 0.02)]
+    label_box = dict(facecolor="white", edgecolor="none", alpha=0.75, pad=1.5)
+    ax.text(x_left, args.sth, f"STH realized — сопротивление ({money(args.sth)})",
+            color=COLORS["sth"], fontsize=10, va="bottom", bbox=label_box)
+    ax.text(x_left, args.realized, f"Realized price — опора ({money(args.realized)})",
+            color=COLORS["realized"], fontsize=10, va="bottom", bbox=label_box)
+    ax.text(x_left, args.lth, f"LTH realized — глубокая опора ({money(args.lth)})",
+            color=COLORS["lth"], fontsize=10, va="top", bbox=label_box)
+    ax.annotate(f"30-недельная средняя ({money(ma30w)})", (weekly.index[-1], ma30w),
+                xytext=(-8, -16), textcoords="offset points", fontsize=10,
+                color="#666666", ha="right", va="top", bbox=label_box)
 
     # Точка текущей цены — чтобы было видно, где мы относительно уровней.
     ax.scatter([daily.index[-1]], [price], color="#222222", s=40, zorder=5)
@@ -155,13 +168,16 @@ def main() -> int:
     ax.annotate(f"сейчас {money(price)}", (daily.index[-1], price),
                 xytext=(-10, 12), textcoords="offset points", fontsize=11,
                 fontweight="bold", ha="right")
+    # Подпись линии цены — под точкой, чтобы не спорить с подписью realized.
+    ax.annotate("BTC, дневные закрытия", (daily.index[-1], price),
+                xytext=(-10, -22), textcoords="offset points", fontsize=10,
+                color="#222222", ha="right", va="top", bbox=label_box)
 
     ax.set_title(f"BTC — цена и ончейн-уровни себестоимости\n"
                  f"уровни на {args.levels_date}, цена на {last_day}", fontsize=13)
     ax.set_ylabel("USD")
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax.grid(True, alpha=0.3)
-    ax.legend(loc="upper left", fontsize=10)
     fig.tight_layout()
     fig.savefig(args.out, dpi=150)
     print(f"График сохранён: {args.out}")
