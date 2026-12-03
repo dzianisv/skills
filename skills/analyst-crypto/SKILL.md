@@ -22,8 +22,16 @@ Stocks have earnings; tokens do not. Translate, never force:
 
 Split the universe first: **chains** (ETH, SOL, TON, BTC, LINEA, STRK) and **protocols/apps** (HYPE, PUMP, JUP, ASTER). Never mix them in one ranking without labelling the type — their fee multiples live in different worlds (chains above 100×, protocols roughly 2–20× on Dec 3, 2026).
 
-1. **Market cap / TVL and market cap / RWA** — the P/B analogues, each on its own line, each as a multiple (×), never as a percent. What the market pays per $1 locked on the chain (TVL) and per $1 of tokenized real-world assets on the chain (RWA ex-stablecoins). ETH example Dec 3, 2026: RWA $18.9B (May 2026) — other chains n/d unless measured. A low multiple with a near-infinite fee multiple means capital sits there without paying the holder.
+1. **Market cap / TVL and market cap / RWA** — the P/B analogues, each on its own line, each as a multiple (×), never as a percent. What the market pays per $1 locked on the chain (TVL) and per $1 of tokenized real-world assets on the chain. **RWA = stablecoins on the chain (DefiLlama) + tokenized assets ex-stablecoins (rwa.xyz).** ETH Dec 3, 2026: stables $127.0B + tokenized $15.0B = $142.0B. **Attribution rule: only a token's OWN RWA counts.** A chain token takes its chain's RWA; an app/protocol token takes only RWA inside its own protocol, never its host chain's RWA — a memecoin or app on Solana has no claim on Solana's RWA (TRUMP, PUMP, JUP: —). A low multiple with a near-infinite fee multiple means capital sits there without paying the holder. **Base is always shown as a reference chain row** (no token → no mcap multiples; adoption only: stables $ + share of total, tokenized assets $ + share, tokenized stocks $/count/owners, weekly tokenized-equity volume).
 2. **Market cap / annualized gross fees** — the P/E analogue, as a multiple (×), never as a percent: how many dollars of market cap per $1 of fees the whole network earns in a year. Use gross fees here, not protocol revenue — that is the point: it shows what the whole network earns before any split. It is NOT staking and NOT holder income: it is what the network earns, and the holder receives 0 of it unless they stake (validators) or the protocol returns it via buyback/burn (HYPE). State who gets it next to the number, always: miners (BTC — holder yield 0), validators / stakers, or holders via buyback/burn (HYPE). Gross fees ≠ holder yield; never present one as the other, and never print the multiple without its formula in the same line. (The fee yield in percent is the inverse — 100 ÷ multiple — and is not printed: multiples read like P/E, percents do not.)
+
+## The linkage test: adoption and fees must reach the holder (added Dec 3, 2026)
+
+RWA and fees are adoption and monetization — neither moves the token price by itself. Every analysis must trace the chain, link by link, and print the verdict on each link:
+
+- **Adoption → transactions → fees → holder.** RWA growth can raise transaction count; more transactions can raise fees; fees reach the holder only through a mechanism — gas paid in the token, staking for security, fees to holders, or a buyback/burn. If any link is broken, say which one and that adoption does not reach the holder (LINEA: no fee claim, no governance, no staking — the chain is broken at every link; the only mechanism is a dual burn of ~$0.3–0.7M/yr).
+- **Fees in percent answer "why hold".** State what the holder actually receives, in percent per year (holder yield from fees/buyback, staking yield separately). If it is attractive, the reason to hold is clear — print it. If it is near zero, say plainly that there is no clear reason to hold on income, and the thesis is only future monetization or price momentum.
+- **A bare adoption number never justifies holding.** A rising RWA or TVL with flat fees and no holder mechanism is a bet on future monetization — label it as one, with the fee growth it would require, in numbers.
 
 ## Staking: count it once, and it is not earnings
 
@@ -64,10 +72,11 @@ Name the buyer type before the verdict, because each prices something different:
 4. No buy/sell calls beyond the verdict word and its prices. The user asks for analysis and printed numbers; selling decisions are theirs, on fundamentals only. A Weinstein stage vetoes new entries; it never triggers selling a holding. Options levels, where used, are execution levels only.
 5. Classify from the token's own numbers: its fee history, its revenue source (trading, RWA settlement, issuance), its distribution mechanism. Never classify by analogy to another token.
 6. One verdict per token per run date. If two passes disagree, neither ships — re-run from the fetched inputs and record which one was wrong.
+7. **Numbers come from a script or a live API fetch, never from memory.** Run the bundled screen/fetch script and paste its full output into the report; compute every multiple from those fetched inputs, never by hand. A fetch failure prints UNVERIFIED / n/d with the reason — a remembered figure is never substituted.
 
 ## Output format
 
-For each token, one compact block. A portfolio table leads with what the holder actually wants to see first: current value, average entry price, current price, PNL $ and PNL %, and staking yield where staking exists — before any ratio. Every ratio prints its formula in the same line; a bare number with no formula does not ship.
+For each token, one compact block. A portfolio table leads with the token, then Mcap/RWA, Mcap/Fees, and staking — then entry, current price, current value, PNL $ and PNL %, and Mcap/TVL. Every ratio prints its formula in the same line; a bare number with no formula does not ship. Base always appears as a reference chain row (adoption only, no mcap multiples).
 
 - **Verdict:** BUY / HOLD / DON'T ADD — one line, with the P/S next to it.
 - **Entry vs current:** average entry price (invested ÷ qty), current price and current value, PNL $ and PNL % — from the holder's own records when available, dated.
@@ -76,12 +85,13 @@ For each token, one compact block. A portfolio table leads with what the holder 
 - **Market cap / gross fees:** as a multiple (×, P/E-like), plus who receives the fees (holders / stakers / miners) — holder yield stated separately, 0 where the holder gets nothing.
 - **P/E analogue:** only where a real-fee buyback/distribution exists; otherwise n/d with the reason.
 - **Staking:** nominal yield in percent, issuance rate, real yield — three numbers, labelled, counted separately from P/S. Percent is the unit here, so the holder can compare it directly with bond yields. If no staking exists, print "no staking", never a made-up yield.
-- **RWA / adoption (for L1s):** RWA ex-stablecoins, chain share, stablecoin supply on chain, fees attributable to RWA/stablecoins if measurable, else n/d.
+- **Holder benefit (why hold):** what the holder actually receives per year, in percent — fee/buyback yield and staking yield, separately. If it is attractive, state the reason to hold; if it is near zero, state plainly that there is no income reason to hold.
+- **RWA / adoption (for L1s):** RWA (stables + tokenized assets ex-stables), the chain's share of each, stablecoin supply on chain, fees attributable to RWA/stablecoins if measurable, else n/d — plus the linkage test: which link (if any) carries adoption to the holder.
 - **What changes the verdict:** the fee growth or monetization that would have to appear, in numbers.
 
 ## Worked examples (Dec 3, 2026 run — examples only, re-fetch live)
 
-- **ETH:** price ~$1,585, down about two-thirds from its peak; market cap above $200B against protocol revenue in the tens of millions per year, so P/S in the thousands. Staking nominal ~2.3%/yr, mostly issuance — real yield near zero after dilution, and net issuance exceeds burn, so staking protects share rather than paying income. RWA ex-stablecoins grew from ~$5.4B (early 2025) to the high $30Bs (2026), with ETH the leading chain — adoption climbing the slope while price sits in the trough. Verdict on fundamentals: DON'T ADD — expensive on money earned today; a bet on future RWA fees, not a value buy.
+- **ETH:** price ~$1,585, down about two-thirds from its peak; market cap above $200B against protocol revenue in the tens of millions per year, so P/S in the thousands. Staking nominal ~2.3%/yr, mostly issuance — real yield near zero after dilution, and net issuance exceeds burn, so staking protects share rather than paying income. RWA ex-stablecoins grew from ~$5.4B (early 2025) to ~$41.5B (Dec 1, 2026), with ETH the leading chain — adoption climbing the slope while price sits in the trough. Verdict on fundamentals: DON'T ADD — expensive on money earned today; a bet on future RWA fees, not a value buy.
 - **HYPE:** the one name in the run with a real-fee return to holders — buybacks funded by trading fees, P/S in the high teens to twenties (method-dependent annualization window, labelled in the run), plus reserve-funded staking on top. Verdict: the only holding where income and staking work together; the rest of the run's names were growth-and-share bets, not income.
 
 ## Done when
