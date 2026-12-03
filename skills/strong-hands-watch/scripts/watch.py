@@ -16,12 +16,22 @@ Two signals, both from public APIs, no keys:
    closed up (close > open). One alert per episode: the flag resets
    when the condition clears.
 
+The script is the only alerter. On ALERT it sends a Telegram message
+itself, using the notifier configured in the state file:
+
+    {"chat_id": "<telegram chat id>", "notify_cmd": ["python3", "/path/to/send_message.py"]}
+
+notify_cmd is any command that sends a message when called as
+<cmd> <chat_id> <text>. No token or chat id lives in this script.
+With no chat_id or no notify_cmd, an alert prints TELEGRAM PENDING
+and nothing is sent.
+
 Usage:
-    python3 coinbase_premium.py [--state PATH]
+    python3 watch.py [--state PATH] [--test-notify]
 
 Prints status lines, and ALERT lines when a signal fires.
-State is a JSON file with the premium streak, the last premiums and
-the alert flags. Default state: ~/workspace/monitoring/coinbase-premium/state.json.
+State defaults to ~/.cache/strong-hands-watch/state.json.
+--test-notify sends a test message through the configured notifier.
 
 Exit 0 on a good premium read (even when the premium is negative),
 1 if the premium fetch fails. A failed fetch never touches the state,
@@ -33,6 +43,7 @@ import argparse
 import json
 import os
 import statistics
+import subprocess
 import sys
 import urllib.request
 
@@ -42,9 +53,7 @@ BINANCE_KLINES = (
     "https://data-api.binance.vision/api/v3/klines"
     "?symbol=BTCUSDT&interval=1h&limit=26"
 )
-DEFAULT_STATE = os.path.expanduser(
-    "~/workspace/monitoring/coinbase-premium/state.json"
-)
+DEFAULT_STATE = os.path.expanduser("~/.cache/strong-hands-watch/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
 
@@ -61,7 +70,7 @@ def load_state(path):
             s = json.load(f)
     except (FileNotFoundError, ValueError):
         s = {}
-    # Preserve unknown fields (e.g. chat_id) — only the known keys default.
+    # Preserve unknown fields (chat_id, notify_cmd) — only known keys default.
     s.setdefault("consecutive", 0)
     s.setdefault("alerted", False)
     s.setdefault("last_premiums", [])
@@ -83,8 +92,28 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
+def notify(state, text):
+    """Send text via the configured notifier. Returns a status line."""
+    chat_id = state.get("chat_id")
+    cmd = state.get("notify_cmd")
+    if not chat_id:
+        return "TELEGRAM PENDING: no chat_id in state file"
+    if not cmd:
+        return "TELEGRAM PENDING: no notify_cmd in state file"
+    try:
+        r = subprocess.run(
+            list(cmd) + [str(chat_id), text],
+            capture_output=True, text=True, timeout=60,
+        )
+    except Exception as e:
+        return f"NOTIFY FAILED: {e}"
+    if r.returncode != 0:
+        return f"NOTIFY FAILED: {r.stderr.strip() or r.stdout.strip()}"
+    return f"SENT: {r.stdout.strip()}"
+
+
 def check_volume():
-    """Returns (fired, detail) or (None, error)."""
+    """Returns (fired, detail_ru) or (None, error)."""
     try:
         klines = fetch_json(BINANCE_KLINES)
     except Exception as e:
@@ -101,8 +130,9 @@ def check_volume():
     open_ = float(last[1])
     fired = buy_vol > VOLUME_MULTIPLE * mean_buy and close > open_
     detail = (
-        f"taker-buy {buy_vol:,.0f} BTC vs 24h mean {mean_buy:,.0f} BTC "
-        f"({buy_vol / mean_buy:.1f}x), hour {'up' if close > open_ else 'down'} "
+        f"покупки {buy_vol:,.0f} BTC против среднего {mean_buy:,.0f} BTC "
+        f"за 24ч ({buy_vol / mean_buy:.1f}x), час закрылся "
+        f"{'в плюс' if close > open_ else 'в минус'} "
         f"(${open_:,.0f} -> ${close:,.0f})"
     )
     return fired, detail
@@ -111,6 +141,8 @@ def check_volume():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--state", default=DEFAULT_STATE)
+    ap.add_argument("--test-notify", action="store_true",
+                    help="send a test message through the configured notifier")
     args = ap.parse_args()
 
     try:
@@ -134,11 +166,13 @@ def main():
     if streak >= ALERT_STREAK and not state["alerted"]:
         state["alerted"] = True
         vals = ", ".join(f"{p:+.3f}%" for p in state["last_premiums"])
-        print(
-            f"ALERT: PREMIUM — Coinbase premium positive {streak} consecutive "
-            f"hourly samples ({vals}) — US capital moving into BTC. "
-            f"Coinbase ${cb:,.2f} vs Binance ${bn:,.2f}."
+        alert = (
+            f"ALERT: PREMIUM — Coinbase premium в плюсе {streak} часа подряд "
+            f"({vals}) — капитал США заходит в BTC. "
+            f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f}."
         )
+        print(alert)
+        print(notify(state, alert))
     else:
         print(
             f"OK: premium {premium:+.3f}% (Coinbase ${cb:,.2f} vs Binance "
@@ -151,12 +185,21 @@ def main():
         print(f"VOLUME ERROR: {detail}")
     elif fired and not state["volume_alerted"]:
         state["volume_alerted"] = True
-        print(f"ALERT: BUY VOLUME — big buying volume on Binance: {detail}.")
+        alert = f"ALERT: BUY VOLUME — большие объёмы покупок на Binance: {detail}."
+        print(alert)
+        print(notify(state, alert))
     elif fired:
         print(f"VOLUME OK (still elevated, already alerted): {detail}.")
     else:
         state["volume_alerted"] = False
         print(f"VOLUME OK: {detail}.")
+
+    if args.test_notify:
+        print(notify(
+            state,
+            f"Тест: мониторинг сильных рук работает. Премиум сейчас {premium:+.3f}% "
+            f"(Coinbase ${cb:,.0f} vs Binance ${bn:,.0f}).",
+        ))
 
     save_state(args.state, state)
     return 0
