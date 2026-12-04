@@ -47,6 +47,19 @@ Quantitative checks, all keyless:
    The printout is the signal: if max utilization stays >0.95 for
    days, the owner checks the withdrawal queue manually (see SKILL.md).
 
+4. Hyperliquid HLP vault equity (keyless; --hlp WALLET:VAULT, repeatable):
+   POST https://api.hyperliquid.xyz/info
+   {"type": "userVaultEquities", "user": "<wallet>"}
+   -> find the vault address -> equity in USDC.
+   Down >2% vs yesterday -> ALERT (vault took losses; HLP is the
+   counterparty to liquidations and market-making, so a bad day
+   for the vault is a story break for the depositor).
+   APR comes from POST {"type": "vaultDetails", "vaultAddress": "<vault>"}
+   and is PRINTED only, never alerted — APR moves with market
+   conditions, it is not a break. Wallet and vault addresses come
+   from the command line only and are never hardcoded.
+   A failed HLP fetch is non-fatal (HLP ERROR, baseline untouched).
+
 The script is the only alerter for the quantitative half. On ALERT it
 sends a Telegram message itself, using the notifier configured in the
 state file:
@@ -59,16 +72,18 @@ With no chat_id or no notify_cmd, an alert prints TELEGRAM PENDING
 and nothing is sent.
 
 Usage:
-    python3 watch.py [--state PATH] [--test-notify]
+    python3 watch.py [--state PATH] [--test-notify] [--hlp WALLET:VAULT]
 
 Prints status lines, and ALERT lines when a check fires.
 State defaults to ~/.cache/crypto-watch/state.json.
 --test-notify sends a test message through the configured notifier.
+--hlp WALLET:VAULT checks one Hyperliquid vault's equity for one
+wallet (repeatable; addresses from the command line only).
 
 Exit 0 on a good CoinGecko read (even with alerts), 1 if the price
 fetch fails. A failed fetch never touches the state, so it cannot
-fake a baseline. A failed Morpho fetch is non-fatal: it prints
-MORPHO ERROR and the price checks still stand.
+fake a baseline. A failed Morpho or HLP fetch is non-fatal: it prints
+MORPHO/HLP ERROR and the price checks still stand.
 """
 
 import argparse
@@ -91,12 +106,14 @@ DEFILLAMA_URL = (
 MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
 MORPHO_VAULT = "0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"  # ExtraFi XLend USDC, Base
 MORPHO_CHAIN = 8453
+HYPERLIQUID_INFO = "https://api.hyperliquid.xyz/info"
 DEFAULT_STATE = os.path.expanduser("~/.cache/crypto-watch/state.json")
 
 PEG_BAND = (0.98, 1.02)
 NAV_DROP = 0.02      # syrupUSDC / sUSDe day-over-day
 STETH_RATIO_FLOOR = 0.98
 VAULT_DROP = 0.01    # Morpho share price day-over-day
+HLP_DROP = 0.02      # Hyperliquid vault equity day-over-day
 UTILIZATION_WATCH = 0.90  # DefiAlerts threshold; printed, never alerted
 
 # (state key, coingecko id, label, kind) — kind: peg | nav | ratio
@@ -126,6 +143,7 @@ def load_state(path):
     s.setdefault("prices", {})
     s.setdefault("morpho_share_price", None)
     s.setdefault("morpho_max_utilization", None)
+    s.setdefault("hlp_baseline", {})
     s.setdefault("alerted", {})
     return s
 
@@ -186,6 +204,26 @@ def morpho_vault():
     return assets / supply, utils
 
 
+def hlp_equity(wallet, vault):
+    """(equity in USDC, APR as a fraction, vault name) for one wallet.
+
+    userVaultEquities lists every vault the wallet is in; vaultDetails
+    gives the vault's name and current APR. Both keyless.
+    """
+    eqs = fetch_json(HYPERLIQUID_INFO,
+                     {"type": "userVaultEquities", "user": wallet})
+    equity = None
+    for v in eqs or []:
+        if str(v.get("vaultAddress", "")).lower() == vault.lower():
+            equity = float(v.get("equity", 0))
+            break
+    if equity is None:
+        raise ValueError(f"wallet {wallet} holds no equity in vault {vault}")
+    det = fetch_json(HYPERLIQUID_INFO,
+                     {"type": "vaultDetails", "vaultAddress": vault})
+    return equity, float(det.get("apr", 0) or 0), det.get("name") or vault
+
+
 def alert(state, key, text):
     """Fire once per episode: print + notify, set the flag."""
     if state["alerted"].get(key):
@@ -205,6 +243,10 @@ def main():
     ap.add_argument("--state", default=DEFAULT_STATE)
     ap.add_argument("--test-notify", action="store_true",
                     help="send a test message through the configured notifier")
+    ap.add_argument("--hlp", action="append", default=[],
+                    metavar="WALLET:VAULT",
+                    help="check one Hyperliquid vault's equity for one "
+                         "wallet (repeatable)")
     args = ap.parse_args()
 
     try:
@@ -312,6 +354,35 @@ def main():
     except Exception as e:
         print(f"MORPHO ERROR: {e} (GraphQL retires 2027-01-31; "
               "REST fallback: GET /v0/vaults-v1/8453:<address>/state)")
+
+    # --- Hyperliquid HLP vault equity (non-fatal) + APR print ---
+    for spec in args.hlp:
+        try:
+            wallet, vault = spec.split(":", 1)
+        except ValueError:
+            print(f"HLP ERROR: bad --hlp spec {spec!r}, want WALLET:VAULT")
+            continue
+        key = vault.lower()
+        try:
+            equity, apr, name = hlp_equity(wallet, vault)
+        except Exception as e:
+            print(f"HLP ERROR: {vault}: {e} (baseline untouched)")
+            continue
+        old = state["hlp_baseline"].get(key)
+        if old is None:
+            print(f"HLP {name}: equity ${equity:,.2f}, APR {apr*100:.2f}% "
+                  "(baseline stored, no day-over-day yet)")
+        else:
+            chg = equity / old - 1
+            if chg < -HLP_DROP:
+                alert(state, f"hlp-{key}",
+                      f"HLP {name} equity DOWN {chg*100:.1f}% in a day "
+                      f"(${old:,.2f} -> ${equity:,.2f}) — vault took losses.")
+            else:
+                clear(state, f"hlp-{key}")
+                print(f"HLP {name}: equity ${equity:,.2f} ({chg*100:+.2f}%) OK, "
+                      f"APR {apr*100:.2f}% (print only)")
+        state["hlp_baseline"][key] = equity
 
     # Store today's prices as tomorrow's baseline.
     for key, cid, _label, _kind in CHECKS:

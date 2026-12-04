@@ -28,6 +28,7 @@ Two layers, both daily:
 | Ethena sUSDe | sUSDe tracks $1 + yield | Depeg, reserve shortfall |
 | Lido stETH | stETH tracks ETH 1:1 | stETH/ETH ratio < 0.98 |
 | Lybra eUSD | eUSD tracks $1 | Depeg |
+| Hyperliquid HLP vault | Vault equity only rises when market-making and liquidations are profitable | Equity down >2% in a day (vault took losses) |
 | USDC / USDT | Pegged to $1 | Outside $0.98–$1.02 |
 
 Collateral behind the loans (BTC, ETH, XRP for Maple) matters only
@@ -38,8 +39,12 @@ overcollateralized loans are built to survive it. A collateral
 ## Layer 1 — the script
 
 ```bash
-python3 scripts/watch.py [--state PATH] [--test-notify]
+python3 scripts/watch.py [--state PATH] [--test-notify] [--hlp WALLET:VAULT]
 ```
+
+`--hlp WALLET:VAULT` is repeatable — one per wallet/vault pair.
+Wallet and vault addresses come from the command line only and are
+never hardcoded in the skill.
 
 ### API calls
 
@@ -58,6 +63,17 @@ POST https://api.morpho.org/graphql
 share price = totalAssets/1e6 / (totalSupply/1e18)
 ```
 
+Hyperliquid HLP vault equity + APR, keyless:
+
+```
+POST https://api.hyperliquid.xyz/info
+{"type": "userVaultEquities", "user": "<wallet>"}
+-> find the vault address -> equity in USDC
+POST https://api.hyperliquid.xyz/info
+{"type": "vaultDetails", "vaultAddress": "<vault>"}
+-> name + apr (fraction, e.g. 0.1228 = 12.28%)
+```
+
 ### Thresholds
 
 - USDC / USDT / eUSD outside **$0.98–$1.02** → ALERT (depeg).
@@ -66,6 +82,11 @@ share price = totalAssets/1e6 / (totalSupply/1e18)
   by its USD price — ETH moves).
 - Morpho vault share price down **>1% vs yesterday** → ALERT
   (vault took bad debt / a haircut).
+- Hyperliquid HLP vault equity down **>2% vs yesterday** → ALERT
+  (vault took losses; HLP is the counterparty to liquidations and
+  market-making). HLP **APR is PRINTED, never alerted** — it moves
+  with market conditions, it is not a break. Example, verified
+  2026-12-04: HLP vault, equity $5,489.28, APR 12.28%.
 - Morpho market utilization **>90%** is PRINTED, never alerted
   (threshold reused from DefiAlerts; two markets sit above 0.90
   today — high utilization is normal in a busy lending market, it
@@ -76,7 +97,8 @@ share price = totalAssets/1e6 / (totalSupply/1e18)
 ### State and alerting
 
 State: `~/.cache/crypto-watch/state.json` — yesterday's prices (the
-baseline), the vault share price, per-check `alerted` flags (one alert
+baseline), the vault share price, HLP vault equities (the baseline,
+keyed by vault address), per-check `alerted` flags (one alert
 per episode; the flag clears when the check passes again), `chat_id`
 and `notify_cmd`.
 
