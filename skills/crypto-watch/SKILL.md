@@ -1,4 +1,6 @@
-# story-watch
+# crypto-watch
+
+Crypto Watch — watches the user's DeFi positions for anomalies: depegs, collateral problems, broken-story news, pool/vault health — and alerts.
 
 Daily broken-story watch for DeFi yield positions. A position's story is
 the claim its yield rests on: the stablecoin stays pegged, the vault's
@@ -73,7 +75,7 @@ share price = totalAssets/1e6 / (totalSupply/1e18)
 
 ### State and alerting
 
-State: `~/.cache/story-watch/state.json` — yesterday's prices (the
+State: `~/.cache/crypto-watch/state.json` — yesterday's prices (the
 baseline), the vault share price, per-check `alerted` flags (one alert
 per episode; the flag clears when the check passes again), `chat_id`
 and `notify_cmd`.
@@ -221,7 +223,7 @@ NOT REUSED, and why:
   ("exact USD is hard without sqrt price math").
 - `bot.ts` / `worker/main.py` / `k8s/` (multi-user Supabase bot,
   p0 5-min / p1 hourly / p2 daily tiers): a deployment model, not a
-  skill — story-watch is a daily cron by design, and the owner is
+  skill — crypto-watch is a daily cron by design, and the owner is
   the only user.
 - `worker/checks.py` T-bill check (yield vs FRED DGS3MO): yield
   competitiveness, not a story break — out of scope.

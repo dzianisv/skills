@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Story watch — daily broken-story check for DeFi yield positions.
+"""Crypto Watch — daily broken-story check for DeFi yield positions.
 
 A position's "story" is the claim its yield rests on: the stablecoin
 stays pegged, the vault's share price only goes up, the lender's
@@ -62,7 +62,7 @@ Usage:
     python3 watch.py [--state PATH] [--test-notify]
 
 Prints status lines, and ALERT lines when a check fires.
-State defaults to ~/.cache/story-watch/state.json.
+State defaults to ~/.cache/crypto-watch/state.json.
 --test-notify sends a test message through the configured notifier.
 
 Exit 0 on a good CoinGecko read (even with alerts), 1 if the price
@@ -91,7 +91,7 @@ DEFILLAMA_URL = (
 MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
 MORPHO_VAULT = "0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"  # ExtraFi XLend USDC, Base
 MORPHO_CHAIN = 8453
-DEFAULT_STATE = os.path.expanduser("~/.cache/story-watch/state.json")
+DEFAULT_STATE = os.path.expanduser("~/.cache/crypto-watch/state.json")
 
 PEG_BAND = (0.98, 1.02)
 NAV_DROP = 0.02      # syrupUSDC / sUSDe day-over-day
@@ -110,7 +110,7 @@ CHECKS = [
 
 
 def fetch_json(url, data=None):
-    headers = {"User-Agent": "story-watch/1.0", "Content-Type": "application/json"}
+    headers = {"User-Agent": "crypto-watch/1.0", "Content-Type": "application/json"}
     body = json.dumps(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -193,7 +193,7 @@ def alert(state, key, text):
         return
     state["alerted"][key] = True
     print(f"ALERT: {text}")
-    print(notify(state, f"STORY WATCH ALERT: {text}"))
+    print(notify(state, f"CRYPTO WATCH ALERT: {text}"))
 
 
 def clear(state, key):
@@ -320,7 +320,7 @@ def main():
             state["prices"][key] = p
 
     if args.test_notify:
-        print(notify(state, "Test: story watch is running. All peg/NAV checks report OK."))
+        print(notify(state, "Test: crypto watch is running. All peg/NAV checks report OK."))
 
     save_state(args.state, state)
     return 0
