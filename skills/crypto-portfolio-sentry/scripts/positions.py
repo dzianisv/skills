@@ -111,7 +111,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-UA = {"User-Agent": "position-sentry/1.0"}
+UA = {"User-Agent": "crypto-portfolio-sentry/1.0"}
 ZERO = "0x0000000000000000000000000000000000000000"
 
 # --- verified contracts (Dec 4, 2026; see SKILL.md for provenance) ---
@@ -1536,10 +1536,10 @@ def main():
     p.add_argument("--sol", action="append", default=[])
     p.add_argument("--label", action="append", default=[],
                    help="ADDR:LABEL, e.g. 0x5c1b…:L1 (repeatable)")
-    p.add_argument("--state", default="~/.cache/position-sentry/state.json",
+    p.add_argument("--state", default="~/.cache/crypto-portfolio-sentry/state.json",
                    help="watch.py state file (risk baselines)")
     p.add_argument("--deposit-cache",
-                   default="~/.cache/position-sentry/deposits.json",
+                   default="~/.cache/crypto-portfolio-sentry/deposits.json",
                    help="invested-method cache (7-day TTL)")
     p.add_argument("--refresh-deposits", action="store_true",
                    help="ignore the deposit cache and re-read tx history")

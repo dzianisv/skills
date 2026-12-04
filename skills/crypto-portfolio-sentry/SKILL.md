@@ -1,6 +1,6 @@
-# position-sentry
+# crypto-portfolio-sentry
 
-Position Sentry — watches the user's DeFi positions for anomalies: depegs, collateral problems, broken-story news, pool/vault health — and alerts.
+Crypto Portfolio Sentry (DeFiAlert) — watches the user's DeFi positions for anomalies: depegs, collateral problems, broken-story news, pool/vault health — and alerts.
 
 Daily broken-story watch for DeFi yield positions. A position's story is
 the claim its yield rests on: the stablecoin stays pegged, the vault's
@@ -105,7 +105,7 @@ POST https://api.hyperliquid.xyz/info
 
 ### State and alerting
 
-State: `~/.cache/position-sentry/state.json` — yesterday's prices (the
+State: `~/.cache/crypto-portfolio-sentry/state.json` — yesterday's prices (the
 baseline), the vault share price, HLP vault equities (the baseline,
 keyed by vault address), per-check `alerted` flags (one alert
 per episode; the flag clears when the check passes again), `chat_id`
@@ -204,7 +204,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   way. "≤ 2026-07-23" only if the tx history cannot be fetched AND
   the position is known to predate the July snapshot — say so
   explicitly (used for TON-SLP, DeDust LP, Coffee LP, YT USDT-SLP).
-- **Deposit cache:** `~/.cache/position-sentry/deposits.json`,
+- **Deposit cache:** `~/.cache/crypto-portfolio-sentry/deposits.json`,
   7-day TTL; `--refresh-deposits` forces a live re-read. Deposits
   change rarely; the daily run reuses the cache.
 
@@ -635,7 +635,7 @@ NOT REUSED, and why:
   ("exact USD is hard without sqrt price math").
 - `bot.ts` / `worker/main.py` / `k8s/` (multi-user Supabase bot,
   p0 5-min / p1 hourly / p2 daily tiers): a deployment model, not a
-  skill — position-sentry is a daily cron by design, and the owner is
+  skill — crypto-portfolio-sentry is a daily cron by design, and the owner is
   the only user.
 - `worker/checks.py` T-bill check (yield vs FRED DGS3MO): yield
   competitiveness, not a story break — out of scope.
