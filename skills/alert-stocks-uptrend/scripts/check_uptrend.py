@@ -3,11 +3,13 @@
 
 Rule (backtested Dec 4, 2026, SPY 1993-2026 + QQQ 1999-2026, Yahoo Finance):
 - BUY/RESUME: first weekly close above the 30-week SMA after at least one
-  prior weekly close below it, AND that week's volume > mean volume of the
-  prior 12 weeks. Best rule found: SPY 65.4% (17/26), QQQ 47.4% (9/19),
-  combined 57.8% (26/45) for "no new low in 4 weeks AND higher close after
-  4 weeks". NO rule reached 75% — this is a ~58-65% signal, never present
-  it as a 75%+ confirmation.
+  prior weekly close below it. Volume is NOT a condition — the volume ratio
+  (this week vs the 12-week average) is printed as a side note only.
+  Backtested Dec 4, 2026: the no-filter reclaim is 50.4% combined
+  (SPY 52.7%, QQQ 46.9%) for "no new low in 4 weeks AND higher close after
+  4 weeks"; the volume-filtered variant was 57.8% combined but is not the
+  rule (user decision Dec 5, 2026). NO rule reached 75% — never present
+  this signal as a 75%+ confirmation.
 - PAUSE: 30-week MA slope (10w) turning negative with price below the MA
   (Weinstein Stage 4). The book's rule, not backtested here.
 
@@ -75,7 +77,8 @@ def check_ticker(ticker, state):
     week = w.index[-1].date().isoformat()
 
     reclaim = last_close > last_ma and prev_close <= prev_ma
-    vol_ok = vol_ratio > 1.0
+    # Volume is a side note only (user decision Dec 5, 2026): reported
+    # via vol_ratio, never a condition on the signal.
     above = last_close > last_ma
     if above and slope10 > 0:
         stage = "stage-2"
@@ -86,7 +89,7 @@ def check_ticker(ticker, state):
 
     tstate = state.get(ticker, {})
     verdict = "QUIET"
-    if reclaim and vol_ok and tstate.get("last_signal_week") != week:
+    if reclaim and tstate.get("last_signal_week") != week:
         verdict = "SIGNAL"
         tstate["last_signal_week"] = week
     elif stage == "stage-4" and tstate.get("last_stage") != "stage-4":
