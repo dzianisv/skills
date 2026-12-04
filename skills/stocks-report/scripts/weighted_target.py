@@ -44,12 +44,19 @@ Fetch status (checked Dec 4, 2026 — re-run --fetch-check to re-test):
     average return, success rate) — but star ratings are image-rendered
     and never appear in crawlable text (no star character, no word
     "star" in the page text), and the forecast table truncates to the
-    15 most recent rows of ~44. So a live >=4-star pull is not possible
-    from this VM without a paid route: API.SH TipRanks API
-    (/tipranks/v1/forecast, 1 credit per call, $1 per 1,000 credits)
-    returns per-expert firm, success rate, average return and full
-    rating history — but needs an API key.
-  * Until a paid route is set up, the cell stays n/d with the reason.
+    15 most recent rows of ~44, so the crawler path cannot supply a
+    complete >=4-star set.
+  * Live route (verified Dec 4, 2026, from the API.SH docs example
+    response): API.SH TipRanks API (/tipranks/v1/forecast, 1 credit per
+    call, 1,000 free credits/month, no card) returns per-expert firm,
+    success rate, average return, full rating history AND the star
+    rating (rankings[].stars / originalStars) — the one field the
+    >=4-star filter needs. Fetch + map with
+    ~/workspace/custom-connectors/custom.api-sh/bin/fetch_forecast.py
+    (custom.api-sh connection, x-api-key header); it writes the rows
+    JSON this script consumes. Account + key pending as of Dec 4, 2026
+    (free signup at api.sh, email confirmation, key under API keys);
+    until the key is stored the cell stays n/d with the reason.
 
 Usage:
     python3 weighted_target.py --ticker NVDA --rows nvda-rows.json \
