@@ -64,6 +64,10 @@ share price = totalAssets/1e6 / (totalSupply/1e18)
   by its USD price — ETH moves).
 - Morpho vault share price down **>1% vs yesterday** → ALERT
   (vault took bad debt / a haircut).
+- Morpho market utilization **>90%** is PRINTED, never alerted
+  (threshold reused from DefiAlerts; two markets sit above 0.90
+  today — high utilization is normal in a busy lending market, it
+  means withdrawals may queue, not that money is lost).
 - Never alert on a position's own size: withdrawals are the owner's
   action. Only the share price is protocol-side.
 
@@ -81,6 +85,17 @@ delivers the alert in chat instead. Exit 0 on a good price read (even
 with alerts), 1 if the price fetch fails — a failed fetch never
 touches state. A failed Morpho fetch is non-fatal (MORPHO ERROR,
 prices still stand).
+
+### scripts/discover.py (optional helper, not part of the daily alert)
+
+```bash
+python3 scripts/discover.py <wallet> [<wallet> ...] [--chain ethereum|base|all]
+```
+
+Lists live Morpho vault positions for the given wallets (keyless
+GraphQL). Addresses come from the command line only and are never
+stored. Use it when a new wallet appears and the owner wants to
+know whether it holds a watched vault.
 
 ## Layer 2 — the news scan (script surfaces, agent judges)
 
@@ -105,13 +120,19 @@ matches and decides.
 3. **Protos RSS**: `https://protos.com/feed/` — Protos broke the Maple
    self-lending and Resolv stories; check it first when the others
    are quiet.
-4. **browser.search, news vertical** — for anything the RSS feeds
+4. **DeFiLlama hacks feed**: `https://api.llama.fi/hacks` — every
+   recorded DeFi hack, matched by whole word against Maple / Fluid /
+   Morpho / Ethena / Lido / Lybra (see `scripts/news.py`). Hack-only:
+   it never catches defaults, self-lending, depegs or withdrawal
+   freezes. No per-hack URL in the feed, items link to
+   https://defillama.com/hacks.
+5. **browser.search, news vertical** — for anything the RSS feeds
    miss, and for CoinDesk coverage. Exact queries: `Maple Finance
    syrupUSDC default`, `Fluid protocol bad debt`, `Morpho bad debt
    exploit`, `Ethena sUSDe depeg`, `Lido stETH depeg`,
    `Lybra eUSD depeg`. CoinDesk RSS is NOT fetchable by script (429 /
    Vercel checkpoint) — use browser.search for it.
-5. **Protocol X accounts via social.search** (official incident posts):
+6. **Protocol X accounts via social.search** (official incident posts):
    `@maplefinance`, `@0xfluid`, `@MorphoLabs`, `@ethena_labs`,
    `@LidoFinance`. Check these when an RSS item is vague — the
    protocol's own post settles whether withdrawals or lending are
@@ -129,10 +150,16 @@ an incident word: hack, exploit, default, depeg, bad debt, pause,
 freeze, investigation, withdrawal, liquidation, insolvency, breach,
 attack, vulnerability, halt, suspend, shortfall, loss. For the
 general feeds (CoinTelegraph, Protos) the item must also name a
-watched protocol. Output is one line per candidate:
+watched protocol. The DeFiLlama hacks feed is matched separately, by
+whole word against the protocol aliases — substring matching
+false-positives on "Fluidkey", "Superfluid" and "Solido Cash".
+Output is one line per candidate:
 `[feed] date — title — link`. Exit 0 unless every feed failed.
 Verified 2026-12-04: with `--hours 720` it surfaced the real Fluid
-DEX pause stories (Nov 26–29) and nothing else.
+DEX pause stories (Nov 26–29) and nothing else; the hacks matcher
+was verified over 3.5 years to catch "LeadBlock's Morpho Blue
+Market" (Oct 2024) and "Fluid Lending" (May 2026) and none of the
+three trap names.
 
 ### Judgment — alert vs no alert
 
@@ -156,6 +183,75 @@ NO ALERT (noise — read it, do not send it):
 One short alert per event, with the source link and what it means
 for the position. Silent on clean days.
 
+## Reused from DefiAlerts (read-only audit, 2026-12-04)
+
+Source: `dzianisv/DefiAlerts` (Telegram bot @cryptoscamalert_bot,
+dormant since Aug 2026). Audited file by file; nothing was copied,
+the reusable logic was re-implemented in stdlib Python.
+
+REUSED:
+- `src/news.ts` — DeFiLlama hacks feed → `scripts/news.py`.
+  Matching fixed to whole-word (see above).
+- `worker/checks.py` utilization threshold 0.90 → `scripts/watch.py`
+  prints max market utilization (never alerts).
+- `src/discover.ts` Morpho GraphQL `userByAddress` →
+  `scripts/discover.py` (optional helper: pass wallet addresses as
+  CLI args, never hardcoded).
+
+NOT REUSED, and why:
+- `src/check.ts` / `worker/checks.py` oracle-divergence (oracle
+  price vs a real Uniswap V3 pool quote): needs a working Ethereum
+  RPC plus web3/viem, retries and a depth gate. Three public RPCs
+  tested from this VM on 2026-12-04 — ethereum.publicnode.com,
+  cloudflare-eth.com, eth.llamarpc.com — all time out or 403.
+  The pattern stays valid for DefiAlerts' own worker (configured
+  RPCs); it cannot be a keyless daily check here. See Manual checks.
+- DeFiLlama prices (`coins.llama.fi`) as the market side of any
+  divergence check: MUST NOT be used. DefiAlerts' own backtest
+  proves it — for yield-bearing tokens DeFiLlama derives the price
+  from the redemption/exchange rate, the same construction the
+  oracle uses, so the two agree to ~0.0086% and 25,984 live samples
+  produced ZERO fires at the 3% threshold. It is a sanity input
+  only, never the market price. (watch.py already uses it only as
+  a fallback for the stETH/ETH ratio, where both legs come from the
+  same feed — that use is fine.)
+- `src/discover-aave.ts` / `discover-uniswap.ts`: need on-chain RPC
+  reads (Aave DataProvider, Uniswap NPM). Same RPC problem as
+  above; and DefiAlerts' own Uniswap USD value is a $1 placeholder
+  ("exact USD is hard without sqrt price math").
+- `bot.ts` / `worker/main.py` / `k8s/` (multi-user Supabase bot,
+  p0 5-min / p1 hourly / p2 daily tiers): a deployment model, not a
+  skill — story-watch is a daily cron by design, and the owner is
+  the only user.
+- `worker/checks.py` T-bill check (yield vs FRED DGS3MO): yield
+  competitiveness, not a story break — out of scope.
+
+## Manual checks (what the scripts cannot do — explicit)
+
+Run these only on the stated trigger, not daily:
+
+1. **Receipt-token secondary-market price** (syrupUSDC, sUSDe,
+   eUSD). Trigger: the scripted NAV disagrees with another source,
+   or once a week. Where: Uniswap info / DEX Screener / Curve for
+   the token's pool. What: confirm the pool EXISTS and has real TVL
+   before trusting its price — a thin pool's quote is not a market
+   price (DefiAlerts observed a 76%-impact tier pricing wstETH at
+   $39 instead of $2,362). Why manual: on-chain pool reads need a
+   working RPC; public RPCs time out from this VM (tested Dec 4).
+2. **Maple withdrawal queue.** Trigger: watch.py prints max
+   utilization >0.95 for 3+ days, or news mentions redemption
+   delays. Where: Maple app / Dune syrupUSDC queue dashboard. What:
+   queue length in hours/days; median was 45h on Oct 31, max 30
+   days is not guaranteed.
+3. **Aave / Uniswap v3 positions** (if the owner ever holds them).
+   Trigger: a new position appears. Where: DeBank profile per
+   wallet. Why manual: needs RPC contract reads; no keyless script.
+4. **eUSD peg.** Trigger: any Lybra news, or monthly. Where: Lybra
+   app; there is no CoinGecko listing and no known Uniswap pool,
+   and the eUSD contract address is still unresolved — resolve it
+   before any contract-based check. The news scan is the primary
+   cover until then.
+
 ## Known gaps (do not paper over)
 
 - DeBank misprices receipt tokens (sUSDe at $1.00 vs $1.26 live,
@@ -163,7 +259,13 @@ for the position. Silent on clean days.
 - eUSD has no CoinGecko listing (the "eusd" id is an unrelated
   microcap — never use it; it once printed $0.00001 and faked a
   depeg). The script does not check eUSD's peg; the news scan covers
-  it until a contract-based price source is wired in.
+  it until a contract-based price source is wired in. Its contract
+  address is still unresolved.
+- The pool-price cross-check (DefiAlerts' oracle-vs-pool pattern)
+  is NOT scripted: public ETH RPCs are unreachable from this VM.
+  See Manual checks #1.
+- DeFiLlama prices must never be used as an independent market price
+  (redemption-rate-derived — see Reused from DefiAlerts).
 - Morpho GraphQL retires 2027-01-31 — move the vault check to the
   REST `/state` endpoint before then.
 - News judgment is the agent's; the script cannot catch a story that

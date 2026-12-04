@@ -39,6 +39,14 @@ Quantitative checks, all keyless:
    A position's own size is never alerted on: withdrawals are the
    owner's action, only the share price is protocol-side.
 
+3. Morpho vault market utilization (same GraphQL query, allocation
+   block — reused from DefiAlerts worker/checks.py, threshold 0.90).
+   Printed, never alerted: two of this vault's markets already sit
+   above 0.90 today, and high utilization is normal in a busy lending
+   market — it means withdrawals may queue, not that money is lost.
+   The printout is the signal: if max utilization stays >0.95 for
+   days, the owner checks the withdrawal queue manually (see SKILL.md).
+
 The script is the only alerter for the quantitative half. On ALERT it
 sends a Telegram message itself, using the notifier configured in the
 state file:
@@ -89,6 +97,7 @@ PEG_BAND = (0.98, 1.02)
 NAV_DROP = 0.02      # syrupUSDC / sUSDe day-over-day
 STETH_RATIO_FLOOR = 0.98
 VAULT_DROP = 0.01    # Morpho share price day-over-day
+UTILIZATION_WATCH = 0.90  # DefiAlerts threshold; printed, never alerted
 
 # (state key, coingecko id, label, kind) — kind: peg | nav | ratio
 CHECKS = [
@@ -116,6 +125,7 @@ def load_state(path):
         s = {}
     s.setdefault("prices", {})
     s.setdefault("morpho_share_price", None)
+    s.setdefault("morpho_max_utilization", None)
     s.setdefault("alerted", {})
     return s
 
@@ -148,17 +158,32 @@ def notify(state, text):
     return f"SENT: {r.stdout.strip()}"
 
 
-def morpho_share_price():
-    """ExtraFi XLend USDC vault share price in USDC, or None on failure."""
+def morpho_vault():
+    """(share price in USDC, [(collateral symbol, utilization), ...]).
+
+    Utilization per underlying market, from the same GraphQL query
+    (DefiAlerts worker/checks.py reads the same field). A market with
+    no collateral asset (the idle/USDC slice) reports None and is
+    skipped.
+    """
     q = (
         f'query {{ vaultByAddress(address: "{MORPHO_VAULT}", '
-        f"chainId: {MORPHO_CHAIN}) {{ state {{ totalAssets totalSupply }} }} }}"
+        f"chainId: {MORPHO_CHAIN}) {{ state {{ totalAssets totalSupply "
+        "allocation { market { collateralAsset { symbol } "
+        "state { utilization } } } } } }"
     )
     d = fetch_json(MORPHO_GRAPHQL, {"query": q})
     st = d["data"]["vaultByAddress"]["state"]
     assets = float(st["totalAssets"]) / 1e6
     supply = float(st["totalSupply"]) / 1e18
-    return assets / supply
+    utils = []
+    for a in st.get("allocation") or []:
+        m = a.get("market") or {}
+        sym = (m.get("collateralAsset") or {}).get("symbol")
+        u = (m.get("state") or {}).get("utilization")
+        if sym and u is not None:
+            utils.append((sym, float(u)))
+    return assets / supply, utils
 
 
 def alert(state, key, text):
@@ -255,9 +280,9 @@ def main():
     else:
         print("stETH/ETH ratio: price missing, skipped")
 
-    # --- Morpho vault share price (non-fatal) ---
+    # --- Morpho vault share price (non-fatal) + utilization ---
     try:
-        sp = morpho_share_price()
+        sp, utils = morpho_vault()
         old_sp = state.get("morpho_share_price")
         if old_sp is None:
             print(f"Morpho exmUSDC share price: {sp:.4f} (baseline stored)")
@@ -271,6 +296,19 @@ def main():
                 clear(state, "vault-morpho")
                 print(f"Morpho exmUSDC share price: {sp:.4f} ({chg*100:+.2f}%) OK")
         state["morpho_share_price"] = sp
+        if utils:
+            top = max(utils, key=lambda t: t[1])
+            detail = ", ".join(f"{s} {u*100:.1f}%" for s, u in sorted(utils))
+            prev_max = state.get("morpho_max_utilization")
+            trend = (f" (was {prev_max*100:.1f}%)" if prev_max is not None else "")
+            print(f"Morpho utilization: max {top[1]*100:.1f}% ({top[0]}){trend} — {detail}")
+            if top[1] > UTILIZATION_WATCH:
+                print(f"UTILIZATION HIGH: {top[0]} market at {top[1]*100:.1f}% "
+                      "(>90%) — withdrawals from that market may queue; "
+                      "watch only, not an alert.")
+            state["morpho_max_utilization"] = top[1]
+        else:
+            print("Morpho utilization: no market data returned")
     except Exception as e:
         print(f"MORPHO ERROR: {e} (GraphQL retires 2027-01-31; "
               "REST fallback: GET /v0/vaults-v1/8453:<address>/state)")

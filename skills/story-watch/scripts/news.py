@@ -8,6 +8,16 @@ Sources (all keyless, all verified 2026-12-04 by fetching them):
 - CoinTelegraph RSS: https://cointelegraph.com/rss
 - Protos RSS: https://protos.com/feed/
   (Protos broke the Maple self-lending and Resolv stories.)
+- DeFiLlama hacks feed: https://api.llama.fi/hacks — every recorded
+  DeFi hack (1,388 entries as of 2026-12-04), matched against the
+  watched protocols by WHOLE WORD (see PROTOCOL_HACK_WORDS). Reused
+  from DefiAlerts' src/news.ts, with the matching fixed: DefiAlerts
+  matches substrings, so "Fluidkey", "Superfluid" and "Solido Cash"
+  would false-positive for Fluid/Lido. This feed is hack-only — it
+  never catches defaults, self-lending, depegs or withdrawal freezes;
+  it complements the RSS scan, it does not replace it. The feed has no
+  per-hack URL (its `source` field is usually empty), so items link to
+  https://defillama.com/hacks.
 - CoinDesk RSS is NOT used: it answers 429 / Vercel checkpoint to
   scripted fetches. Use browser.search for CoinDesk coverage instead.
 
@@ -26,6 +36,8 @@ Exit 0 unless every feed failed.
 import argparse
 import datetime
 import html
+import json
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -51,6 +63,26 @@ INCIDENT_WORDS = ["hack", "exploit", "default", "depeg", "bad debt",
                   "pause", "paused", "freeze", "frozen", "investigat",
                   "withdraw", "liquidat", "insolven", "breach", "attack",
                   "vulnerab", "halt", "suspend", "shortfall", "loss"]
+
+HACKS_URL = "https://api.llama.fi/hacks"
+HACKS_LIST_URL = "https://defillama.com/hacks"
+# Whole-word aliases per protocol for the hacks feed. Deliberately
+# whole-word, not substring: the feed's names include "Fluidkey",
+# "Superfluid" and "Solido Cash", which are NOT Fluid / Lido.
+PROTOCOL_HACK_WORDS = {
+    "Maple": {"maple", "syrupusdc"},
+    "Fluid": {"fluid", "fusdt"},
+    "Morpho": {"morpho"},
+    "Ethena": {"ethena", "susde", "usde"},
+    "Lido": {"lido", "steth", "wsteth"},
+    "Lybra": {"lybra", "eusd"},
+}
+
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "story-watch/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
 
 
 def fetch(url):
@@ -88,6 +120,49 @@ def pub_within(pub, hours):
     return age <= datetime.timedelta(hours=hours)
 
 
+def hack_matches(text):
+    """Protocols whose whole-word alias appears in text (name/description)."""
+    words = set(re.findall(r"[a-z0-9]+", text.lower()))
+    return [p for p, aliases in PROTOCOL_HACK_WORDS.items() if words & aliases]
+
+
+def fetch_hacks(hours):
+    """DeFiLlama hacks from the last `hours` hours, matched to watched
+    protocols. Returns (items, error-or-None). Each item:
+    (date string, title, link)."""
+    try:
+        hacks = fetch_json(HACKS_URL)
+    except Exception as e:
+        return [], str(e)
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
+    out = []
+    for h in hacks:
+        try:
+            ts = float(h.get("date") or 0)
+        except (TypeError, ValueError):
+            continue
+        if ts <= 0:
+            continue
+        when = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
+        if when < cutoff:
+            continue
+        # Name only, on purpose: descriptions mention watched protocols
+        # in passing ("similar to the Lido incident", "stETH was among
+        # the assets"), which false-positives on other protocols' hacks.
+        matched = hack_matches(h.get("name", ""))
+        if not matched:
+            continue
+        amount = h.get("amount")
+        amount_s = f"${amount / 1e6:.2f}M lost" if amount else "amount unknown"
+        chains = ", ".join(h.get("chain") or [])
+        out.append((when.strftime("%a, %d %b %Y %H:%M UTC"),
+                    f"Hack: {h.get('name', '?')} — {amount_s}"
+                    + (f" — [{chains}]" if chains else "")
+                    + f" (matches: {', '.join(matched)})",
+                    HACKS_LIST_URL))
+    return out, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--hours", type=int, default=24,
@@ -118,8 +193,16 @@ def main():
                 continue
             hits += 1
             print(f"[{name}] {pub} — {html.unescape(title)} — {link}")
+    # DeFiLlama hacks feed (reused from DefiAlerts src/news.ts, whole-word match).
+    hack_items, hack_err = fetch_hacks(args.hours)
+    if hack_err is not None:
+        print(f"FEED ERROR DeFiLlamaHacks: {hack_err}")
+        failed += 1
+    for pub, title, link in hack_items:
+        hits += 1
+        print(f"[DeFiLlamaHacks] {pub} — {title} — {link}")
     print(f"{hits} candidate item(s), {failed} feed(s) failed.")
-    return 1 if failed == len(feeds) else 0
+    return 1 if failed == len(feeds) + 1 else 0
 
 
 if __name__ == "__main__":
