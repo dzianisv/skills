@@ -44,7 +44,7 @@ def fetch_positions(wallet, chain_name, chain_id):
     req = urllib.request.Request(
         MORPHO_GRAPHQL, data=body,
         headers={"Content-Type": "application/json",
-                 "User-Agent": "crypto-watch/1.0"})
+                 "User-Agent": "position-sentry/1.0"})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = json.load(r)
     user = (data.get("data") or {}).get("userByAddress") or {}

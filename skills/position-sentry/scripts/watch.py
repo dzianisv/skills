@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crypto Watch — daily broken-story check for DeFi yield positions.
+"""Position Sentry — daily broken-story check for DeFi yield positions.
 
 A position's "story" is the claim its yield rests on: the stablecoin
 stays pegged, the vault's share price only goes up, the lender's
@@ -75,7 +75,7 @@ Usage:
     python3 watch.py [--state PATH] [--test-notify] [--hlp WALLET:VAULT]
 
 Prints status lines, and ALERT lines when a check fires.
-State defaults to ~/.cache/crypto-watch/state.json.
+State defaults to ~/.cache/position-sentry/state.json.
 --test-notify sends a test message through the configured notifier.
 --hlp WALLET:VAULT checks one Hyperliquid vault's equity for one
 wallet (repeatable; addresses from the command line only).
@@ -107,7 +107,7 @@ MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
 MORPHO_VAULT = "0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"  # ExtraFi XLend USDC, Base
 MORPHO_CHAIN = 8453
 HYPERLIQUID_INFO = "https://api.hyperliquid.xyz/info"
-DEFAULT_STATE = os.path.expanduser("~/.cache/crypto-watch/state.json")
+DEFAULT_STATE = os.path.expanduser("~/.cache/position-sentry/state.json")
 
 PEG_BAND = (0.98, 1.02)
 NAV_DROP = 0.02      # syrupUSDC / sUSDe day-over-day
@@ -127,7 +127,7 @@ CHECKS = [
 
 
 def fetch_json(url, data=None):
-    headers = {"User-Agent": "crypto-watch/1.0", "Content-Type": "application/json"}
+    headers = {"User-Agent": "position-sentry/1.0", "Content-Type": "application/json"}
     body = json.dumps(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as r:

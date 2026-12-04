@@ -1,6 +1,6 @@
-# crypto-watch
+# position-sentry
 
-Crypto Watch — watches the user's DeFi positions for anomalies: depegs, collateral problems, broken-story news, pool/vault health — and alerts.
+Position Sentry — watches the user's DeFi positions for anomalies: depegs, collateral problems, broken-story news, pool/vault health — and alerts.
 
 Daily broken-story watch for DeFi yield positions. A position's story is
 the claim its yield rests on: the stablecoin stays pegged, the vault's
@@ -96,7 +96,7 @@ POST https://api.hyperliquid.xyz/info
 
 ### State and alerting
 
-State: `~/.cache/crypto-watch/state.json` — yesterday's prices (the
+State: `~/.cache/position-sentry/state.json` — yesterday's prices (the
 baseline), the vault share price, HLP vault equities (the baseline,
 keyed by vault address), per-check `alerted` flags (one alert
 per episode; the flag clears when the check passes again), `chat_id`
@@ -120,6 +120,45 @@ Lists live Morpho vault positions for the given wallets (keyless
 GraphQL). Addresses come from the command line only and are never
 stored. Use it when a new wallet appears and the owner wants to
 know whether it holds a watched vault.
+
+## Live position checks — TON and Solana (scripts/positions.py)
+
+How the non-EVM wallets are checked live. Verified 2026-12-04:
+every July snapshot balance matched to the token on TON, and
+SOL/JUP/USDC/jlUSDS matched to the token on Solana.
+
+```bash
+python3 scripts/positions.py --ton <addr> [--ton ...] --sol <addr> [--sol ...]
+```
+
+- **TON — TonAPI v2, keyless, no key:**
+  `GET https://tonapi.io/v2/accounts/{address}` → balance in nanoTON
+  (1 TON = 1e9). `GET https://tonapi.io/v2/accounts/{address}/jettons`
+  → jetton balances with symbol, raw balance, decimals and
+  `verification` (whitelist / blacklist / none). Blacklist jettons
+  are scam dust (FROZEN GRAM, GRAM Unlock, $BLUM, TSLA) — listed as
+  ignored, never valued. TON price: CoinGecko `the-open-network`.
+  LP jettons (USDT-SLP, TON-SLP, DeDust LP, Coffee LP) print their
+  balance only — their USD value needs a pool quote (Storm / DeDust /
+  Coffee), DeBank is the cross-check.
+- **Solana — public RPC, keyless, no key:**
+  `POST https://api.mainnet-beta.solana.com`
+  `{"method": "getBalance", "params": ["<address>"]}` → lamports
+  (1 SOL = 1e9).
+  `{"method": "getTokenAccountsByOwner", "params": ["<address>",
+  {"programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"},
+  {"encoding": "jsonParsed"}]}` → SPL token accounts: mint +
+  uiAmount. SOL price: CoinGecko `solana`. Known mints resolve to
+  symbols in the script (JUP, USDC, jlUSDS, wSOL); unknown mints
+  print raw so the agent can look them up.
+- **What it cannot see:** Save (Solend) deposits are NOT in token
+  accounts — the USDC sits in the program, visible only via the
+  obligation account. The Sheet's obligation id is truncated
+  (97TxAXVm...) — resolve the full address before scripting this.
+  fragSOL (July: 39.807133) was not in the Dec 4 token accounts;
+  the 0-balance accounts suggest it was sold — confirm via DeBank.
+  Jupiter price API returned nothing from this VM on Dec 4, so SPL
+  USD values print n/d here; use CoinGecko per-token or DeBank.
 
 ## Layer 2 — the news scan (script surfaces, agent judges)
 
@@ -245,7 +284,7 @@ NOT REUSED, and why:
   ("exact USD is hard without sqrt price math").
 - `bot.ts` / `worker/main.py` / `k8s/` (multi-user Supabase bot,
   p0 5-min / p1 hourly / p2 daily tiers): a deployment model, not a
-  skill — crypto-watch is a daily cron by design, and the owner is
+  skill — position-sentry is a daily cron by design, and the owner is
   the only user.
 - `worker/checks.py` T-bill check (yield vs FRED DGS3MO): yield
   competitiveness, not a story break — out of scope.
@@ -294,3 +333,11 @@ Run these only on the stated trigger, not daily:
   REST `/state` endpoint before then.
 - News judgment is the agent's; the script cannot catch a story that
   breaks without moving a price yet.
+- TON / Solana (scripts/positions.py): Save (Solend) deposits are
+  invisible to token-account reads — the obligation id in the Sheet
+  is truncated (97TxAXVm...), resolve the full address before
+  scripting it. fragSOL (July: 39.807133) was not in the Dec 4 token
+  accounts — the 0-balance accounts suggest it was sold, DeBank
+  cross-check pending. Jupiter price API returned nothing from this
+  VM (Dec 4), so SPL USD values print n/d. LP token USD values
+  (USDT-SLP, TON-SLP, DeDust LP, Coffee LP) need pool quotes.
