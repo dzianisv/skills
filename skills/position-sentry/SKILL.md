@@ -134,20 +134,200 @@ know whether it holds a watched vault.
 
 The common listing logic: one script, every wallet, every chain —
 positions, pools, what is inside each, how much yield it gives, and
-what risks each carries. Output is one table:
+what risks each carries. The default (unprompted) run prints ALL
+positions for ALL wallets in ONE table:
 
 ```
-wallet | chain | protocol | pool | asset | balance | usd | apr% | class | risk
+Wallet | Asset | Protocol/app | APY | Total invested | Current Value
+       | Date deposited | Possible risks
 ```
 
 ```bash
 python3 scripts/positions.py --evm <addr> [--evm ...] \
                              --ton <addr> [--ton ...] \
-                             --sol <addr> [--sol ...]
+                             --sol <addr> [--sol ...] \
+                             [--label <addr>:<name> ...] \
+                             [--deposit-cache PATH] [--refresh-deposits]
 ```
 
 Addresses come from the command line only and are never hardcoded.
 No balances or USD values are ever written into this skill.
+`--label` gives each wallet a short display name (L1, L3, B1, B3,
+B5, T1, SOL.L1, SOL.2) — the cron body carries the labels.
+
+### Total invested — one uniform rule
+
+Total invested = the sum of the underlying tokens the wallet
+actually sent INTO the protocol, read from transaction history.
+No per-protocol forensics, no historical exchange rates at deposit
+blocks, no Sheet snapshot — the July 2026 Sheet is NEVER a source
+for invested amounts (the owner rejected that approach Dec 4).
+n/d is a LAST resort, only when the deposit txs genuinely cannot
+be found keyless, with a one-line reason — never the default
+posture. Approximations are labelled plainly ("≈", "net flow").
+
+- **EVM vault/receipt tokens:** one Blockscout `tokentx` scan per
+  wallet (eth.blockscout.com, `sort=asc` — the
+  `contractaddress+sort=asc` combination 500s, so the filter is
+  client-side; a `User-Agent` header is required, the urllib
+  default gets 403). Net underlying sent to the vault/mint
+  contract minus received back (redemptions). The receipt-token
+  mint in the same tx confirms which position it belongs to.
+- **Solana:** `getSignaturesForAddress` + `getTransaction` on the
+  Solend obligation (or the receipt-token account) — per-mint
+  balance deltas for wallet-owned accounts, net sent in.
+- **TON:** TonAPI jetton transfer history — the TON/USDT sent into
+  the pool (USDT-SLP: net USDT flow to/from the Storm USDT vault,
+  deduped by event_id).
+- **Wallet stables (USDC/USDT/eUSD sitting in the wallet):**
+  invested = current balance — it is cash, no deposit to
+  reconstruct, do not overthink it.
+- **Hyperliquid HLP:** the vault deposits from the HL ledger
+  (`userNonFundingLedgerUpdates`, `vaultDeposit` − `vaultWithdraw`
+  for the vault) — the USDC the wallet sent into the vault. (The
+  Arbitrum bridge funding is NOT the HLP invested — it also funds
+  spot and perps.)
+- **Hyperliquid spot:** net USD spent on buys minus sells, from
+  `userFills` (spot pairs only, `@N` coins; perp fills excluded —
+  a perp has no deposit principal). `userFills` returns the full
+  history for these wallets; if the API truncates, invested is
+  understated.
+- **Perps:** invested = current `marginUsed`, labelled "(current
+  margin)" — margin committed, not historical principal.
+- **Merkl rewards:** $0.00 — rewards, nothing was deposited.
+- **USD at deposit-date price** only where it is cheap to get
+  (DefiLlama historical prices, keyless, at the first-deposit
+  date — used for stETH/ETH and fragSOL/SOL); otherwise token
+  units alone with the deposit date — that is enough, do not chase
+  perfect USD precision.
+- **Date deposited** = date of the first deposit tx found the same
+  way. "≤ 2026-07-23" only if the tx history cannot be fetched AND
+  the position is known to predate the July snapshot — say so
+  explicitly (used for TON-SLP, DeDust LP, Coffee LP, YT USDT-SLP).
+- **Deposit cache:** `~/.cache/position-sentry/deposits.json`,
+  7-day TTL; `--refresh-deposits` forces a live re-read. Deposits
+  change rarely; the daily run reuses the cache.
+
+### Method table — per position type, how invested was obtained
+
+| Position | Method | Result (Dec 4, 2026) |
+|---|---|---|
+| Maple syrupUSDC (L3, B3) | tx-sum: net USDC to SyrupRouter `0x134ccaaa4f1e4552ec8aecb9e4a2360ddcf8df76` | L3 $9,005.84 (1 dep, 2026-01-03); B3 $8,223.10 (2 dep, 2025-11-01 + 2026-01-03) |
+| Fluid fUSDT (B3) | tx-sum: net USDT to FluidLiquidityProxy `0x52aa899454998be5b000ad077a46bbe360f4e497` | $14,633.00 net (15,633 dep 2026-06-25 − 1,000 redeemed 2026-08-19) |
+| sUSDe (L3) | tx-sum: net USDe to StakedUSDe `0x9d39A5DE30e57443BfF2A8307A4256c8797A3497` | $2,886.63 USDe staked 2026-01-04 (2,376.84 sUSDe minted) |
+| stETH (L3) | tx-sum: net mints from 0x0 + DefiLlama historical ETH price at first mint (noon UTC) | 1.3871 ETH ≈ $6,150.14 (minted 2025-09-11, ETH $4,433.65) |
+| Morpho exmUSDC (L3, Base) | n/d — Base deposit history unfetchable keyless | Base Blockscout Cloudflare-blocked; Base publicnode needs an archive token |
+| Hyperliquid HLP (L3) | protocol API: HL ledger `vaultDeposit` − `vaultWithdraw` | $5,000.00 (2,000 + 3,000 on 2025-10-25) |
+| Hyperliquid spot (HYPE/USOL/UPUMP) | protocol API: net buy fills | L3 HYPE $4,602.78, USOL $2,499.82; L1 HYPE $2,249.98, UPUMP $1,750.00 |
+| Hyperliquid perps (JUP/ASTER) | current margin | labelled "(current margin)" |
+| Solend cUSDC (SOL.L1) | tx-sum: net USDC flow on the obligation | $16,020.37 net (26,020.37 dep 2025-09-10 − 10,000 wd) — see the gap note below |
+| Solend cUSDS (SOL.L1, 2nd obligation) | tx-sum: net USDS flow | −$58.24 net (2,165.38 dep 2025-02-14 − 2,223.62 out 2025-09-10) — live shares unexplained, see below |
+| Solend cSOL (SOL.L1) | tx-sum: net SOL flow | ~0.0013 SOL net (3.00 dep, 3.00 wd) — live shares unexplained, see below |
+| Solend cUSDC (SOL.2) | tx-sum: net USDC flow on SOL.2's obligation | computed live per run |
+| fragSOL (SOL.L1) | tx-sum: net SOL flow on the fragSOL token account; USD per deposit date (DefiLlama historical) | 43.2530 SOL over 3 mints (Sep–Nov 2025) |
+| jlUSDS (SOL.L1) | tx-sum: net USDS flow on the jlUSDS token account — minted with Sky USDS, NOT USDC (verified Dec 4: the ATA's single tx shows USDS −1,237.02) | $1,237.02 USDS (1 tx) |
+| Storm USDT-SLP (T1) | tx-sum: net USDT flow to/from the Storm USDT vault (TonAPI) | $9,671.87 net (11,630.48 dep − 1,958.61 wd, first 2025-02-03) |
+| Storm TON-SLP (T1) | n/d — TonAPI history returns only 3 transfers netting to 0; mints not visible | check in the Storm app |
+| DeDust LP / Coffee LP (T1) | n/d — LP deposit amounts need pool tx parsing | check in the DeDust / Coffee app |
+| Wallet USDC/USDT/eUSD | wallet balance (cash) | current balance |
+| Wallet tokens (MORPHO, PAXG, OP, LINEA, STRK, POL, JUP, ETH, SOL, TON, cbETH, MAX) | n/d — no deposit tx; cost basis needs trade history | cbETH/MAX arrived as transfers from his own wallets (no purchase price) |
+| Merkl rewards | $0.00 (rewards — nothing deposited) | — |
+
+**Bugs found by the first live run (Dec 4) — do not reintroduce:**
+
+- **Solend entry offsets:** an obligation's deposit entries are
+  read at reserve 204+88i, shares = u64 LE at 236+88i. Reading
+  the reserve at 202 (2 bytes early) returns garbage pubkeys and
+  astronomic shares — the first run lost every Solend row this
+  way. Verified against the known shares: 12,800,195,893 /
+  19,883,960,604 / 2,577,108,348 / 2,108,980,051.
+- **USDe contract:** Ethena USDe is
+  `0x4c9EDD5852cd905f086C759E8383e09bff1E68b3` (40 hex chars). A
+  truncated 38-char constant silently matched nothing and printed
+  sUSDe invested as $0.00. Verify contract constants against a
+  live tokentx dump before trusting a zero.
+- **HL spot pricing:** `l2Book` takes `"@<pair index>"` from
+  `spotMeta` — `"HYPE-SPOT"` 500s. `tokenDetails` is not needed —
+  the spot balance already carries the symbol.
+- **Morpho GraphQL:** `marketPositions { market { uniqueKey } }`
+  400s — `uniqueKey` does not exist on Market. Use
+  `marketPositions { healthFactor }` (vaultPositions alone also
+  works).
+- **Merkl:** the endpoint is
+  `GET /v4/users/<addr>/rewards?chainId=<id>` (returns a LIST of
+  chain objects); `/v4/rewards?user=` 400s.
+- **Merkl amounts are raw units:** divide by the token's
+  `decimals` before multiplying by the price. Multiplying the raw
+  amount printed $292 trillion of eUSD on the first run.
+- **Solend reserve mint:** bytes 42..74 of the reserve account's
+  raw data (base64). `getAccountInfo` with `encoding=jsonParsed`
+  does not parse Solend-owned accounts — it returns a base64
+  list, and indexing `["parsed"]` on it fails.
+- **HL spot balances:** `spotClearinghouseState`, not
+  `clearinghouseState`. Reading `spotState` from the perps
+  response returns nothing and loses every spot row.
+- **Storm rate/APR:** top-level fields of the vault object
+  (`v["rate"]` in nano units, `v["apr"]["year"]`), NOT in
+  `config`. Reading them from `config` returned None and left
+  every SLP unpriced.
+- **TON spam filter:** "GRAM" alone is not a spam signal — the
+  Coffee DEX LP token is "GRAM/USDT LP" and is a real position.
+  Filter on UNLOCK / FROZEN / GRAMEVENT / USD₮ / SWPG / $BLUM /
+  TSLA / UNFREEZE instead.
+- **Unpriced rows are never dropped:** a token with no price
+  stays in the table with usd=None. Price fallback chain:
+  CoinGecko → DeFiLlama by contract → static. (CoinGecko dropped
+  `lido-staked-ether` on Dec 4 and the first run lost the stETH
+  row.)
+- **cSOL shares are lamports (÷1e9), not ÷1e6:** the cSOL
+  shares 2,577,108,348 = 2.577 SOL. Dividing by 1e6 priced the
+  position at $2,577 instead of ~$170 (run 3). cUSDC/cUSDS
+  shares are ÷1e6 (their reserves are 6-decimal); cSOL's reserve
+  is 9-decimal. Price cSOL at the SOL price with the rate floored
+  at 1.0.
+- **TON USDT symbol is "USD₮" (U+20AE):** the real USDT jetton
+  on TON is symbolled `USD₮`, and the jettons request must pass
+  `currencies=usd` — without it TonAPI returns no price, the
+  symbol matches the homoglyph spam filter, and the wallet's
+  288.23 USDT row silently disappears (run 3). Normalize
+  `USD₮` → `USDT` on read; also skip on TonAPI's
+  `verification == "blacklist"` and treat price 0 as no price.
+- **Signed Solana flows:** deposit txs are stored SIGNED
+  (deposits positive, withdrawals negative) so the USD nets
+  correctly. Storing deposits only priced cSOL's invested at
+  $662.50 (the gross deposits) for a net 0.0136 SOL position
+  (run 3). For a ~zero net, show the net in SOL at the current
+  price and the dep/wd counts, not the gross deposit USD.
+- **APRs need DefiLlama yields:** the rewrite dropped the
+  yields lookup and every row printed n/d (run 3). `finalize`
+  now maps the largest-TVL pool per project+symbol (maple/USDC,
+  ethena-usde/SUSDE, fluid-lending/USDT, lido/STETH, save/USDC)
+  onto rows whose APR is still None. The Ethena pool's project
+  is `ethena-usde`, not `ethena` — matching on `ethena` alone
+  left sUSDe at n/d. HLP keeps vaultDetails, Storm SLP keeps
+  the Storm API.
+- **jlUSDS price is DeFiLlama-only:** CoinGecko has no listing
+  (returns `{}`); the rewrite passed None and left the row
+  unpriced (runs 3–4). Price it with `price_llama("solana",
+  JLUSDS_MINT)` — $1.074 Dec 4.
+
+**Solend invested-vs-current gap (Dec 4, flagged, not papered
+over):** net USDC sent into the main obligation is $16,020.37,
+but the live cUSDC entries total ~$42,555 at the 1.302 rate; net
+SOL flow is ~0 while a cSOL entry holds ~$169 of shares; the
+second obligation holds 2,108,980,051 cUSDS shares despite a net
+USDS outflow. The obligations' txs (9 + 2 signatures) do not
+explain the full positions — a deposit via a path not visible in
+the obligation's signatures, or a misread entry, is possible. The
+table prints the tx-sum numbers and the gap is flagged here, not
+hidden by inventing a deposit.
+
+**Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
+claim was a units error — it compared the Sheet's USD value
+against the live syrupUSDC token count. In USD terms both Maple
+positions GREW: L3 $9,005.84 deposited → $9,359.75 now; B3
+$8,223.10 → $8,596.08. No withdrawals from Maple on either
+wallet (verified via Blockscout tokentx).
 
 ### Exact API calls per chain (all keyless, stdlib only)
 
@@ -237,23 +417,36 @@ a rate — unknown prints n/d with the source:
   APY field — verified Dec 4).
 - Wallet USDC/USDT, perps, LP tokens, dust: n/d.
 
-### Risk column and classification (stablecoin keep-list)
+### Risk column — real risks only, no noise
 
-The risk column wires each row to the watchlist check that covers
-it — it does not duplicate alert logic. Classes follow the owner's
-stablecoin keep-list (Dec 4, 2026 voice): KEEP = USDC, USDT, eUSD
-only. SYNTHETIC = any stablecoin-pegged receipt/yield token that is
-not one of those (syrupUSDC, sUSDe, fUSDT, jUSDC, HLP shares,
-jlUSDS, exmUSDC, USDR, cUSDC, cUSDS). OTHER = everything else (not a
-stablecoin — out of keep-list scope). His definition of synthetic:
-"a stablecoin based on trading/hedging" — by that definition only
-sUSDe is a true synthetic; the receipt tokens (syrupUSDC, fUSDT,
-cUSDC, jUSDC, exmUSDC) are NOT hedge synthetics, but they are still
-on the close list (Dec 4 stablecoin audit:
-`~/workspace/goals/broken-story-watch-for-defi-positions/hidden_files/1inch-stablecoin-audit.md`
-— the audit lists the close total; the owner may carve
-receipt tokens out on review). The class marks the close list; the
-risk text marks which ones are true hedge synthetics.
+The risk column wires each row to the checks that cover it — it
+does not duplicate alert logic, and it prints NOTHING generic. A
+row prints "—" unless one of these fires:
+
+- **Live checks, recomputed from the watch.py state baselines:**
+  USDC/USDT/eUSD outside $0.98–$1.02 → "DEPEG: $X.XX";
+  syrupUSDC/sUSDe down >2% vs yesterday → "NAV −X% vs
+  yesterday"; stETH/ETH (or cbETH/ETH) ratio < 0.98;
+  Morpho share price down >1% vs yesterday; HLP equity down
+  >2% vs yesterday; a perp's liquidation price (from the
+  Hyperliquid state itself).
+- **Structural flags (documented, ongoing):** syrupUSDC →
+  "Maple self-lending (Bitquery Nov 2026: 70% of loans to
+  affiliates)"; eUSD → "basket 50% Morpho exposure (Gauntlet
+  vaults)".
+- News-driven risks surface via the daily news scan, not this
+  table.
+
+The table has NO class column. The owner's stablecoin keep-list
+(Dec 4, 2026 voice: KEEP = USDC, USDT, eUSD only; everything else
+synthetic gets listed, then closed) lives in the stablecoin audit
+(`~/workspace/goals/broken-story-watch-for-defi-positions/hidden_files/1inch-stablecoin-audit.md`
+— the audit lists the close total; the owner may carve receipt
+tokens out on review). His definition of synthetic: "a stablecoin
+based on trading/hedging" — by that definition only sUSDe is a
+true synthetic; the receipt tokens (syrupUSDC, fUSDT, cUSDC,
+jUSDC, exmUSDC) are NOT hedge synthetics, but they are still on
+the close list.
 **eUSD identity, on every eUSD row:** the owner's eUSD is Reserve
 Protocol "Electronic Dollar" (Base
 `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`) — a basket of
@@ -282,18 +475,35 @@ this way). 1inch tokens list works but has no fUSDT.
 - jUSDC (Veranta junior tranche) — contract unresolved; DeBank only.
 - Uniswap V3 NFT position #451323 — needs NPM reads; manual.
 - Polygon POL staking + USDR — contracts unresolved; manual.
-- DeDust / Coffee LP — price n/d (pool lookup ambiguous from the
-  pools list).
+- DeDust / Coffee LP — priced via TonAPI (`currencies=usd` on
+  the jettons request; Dec 4: DeDust LP $4,573.01, Coffee LP
+  $1,384.65). Invested still n/d — LP deposit amounts need
+  pool tx parsing.
 - fragSOL — priced at SOL price (proxy; not on DefiLlama;
   July-implied 1.124× SOL, unverified).
-- fUSDT USD — n/d (Fluid exchange rate has no keyless source; the
-  Aug 19 redeem was 1.2015 USDT/fUSDT, stale).
+- fUSDT USD — priced via DeFiLlama by contract (~$1.20, the
+  redemption rate — correct for a receipt token; the Aug 19
+  redeem was 1.2015, consistent).
 - Solend exchange rates — USDC July-implied 1.302 (floor, rate only
   rises); SOL/USDS entries priced at rate 1.0 (floor, unverified);
   live rates not derivable from the reserve account with known
   offsets (Solend API has no exchange-rate field; defi-accountant's
   1.287 is older still). An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
+- Solend invested-vs-current gap (Dec 4): net USDC sent into the
+  main obligation is $16,020.37 but the live cUSDC entries total
+  ~$42,555 at the 1.302 rate; net SOL flow is ~0 while a cSOL
+  entry holds ~$169 of shares; the second obligation holds
+  2,108,980,051 cUSDS shares despite a net USDS outflow. The
+  obligations' txs do not explain the full positions — flagged,
+  not papered over.
+- Morpho exmUSDC invested — n/d (Base deposit history unfetchable
+  keyless: Base Blockscout Cloudflare-blocked from this VM; Base
+  publicnode needs an archive token).
+- TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3
+  transfers netting to 0 — mints not visible; check in the Storm
+  app). DeDust / Coffee LP invested — n/d (LP deposit amounts
+  need pool tx parsing).
 - CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts
   not in registry; Rabby returns [] from this VM.
 - DeBank is EVM-only (Solana/TON addresses rejected as "incorrect

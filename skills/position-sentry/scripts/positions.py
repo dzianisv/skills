@@ -3,15 +3,25 @@
 
 One lister for every wallet, every chain: positions, pools, what is
 inside each, how much yield it gives, and what risks each carries.
-Replaces the ad-hoc per-chain reads (DeBank for EVM, TonAPI for TON,
-Solana RPC for SOL) with a single script whose output is one table:
+Default output is ONE table for ALL wallets:
 
-    wallet | chain | protocol | pool | asset | balance | usd | apr% | class | risk
+    Wallet | Asset | Protocol/app | APY | Total invested | Current Value
+    | Date deposited | Possible risks
+
+Total invested — ONE uniform rule, no per-protocol forensics: the sum
+of the underlying tokens the wallet actually sent INTO the protocol,
+read from transaction history (Blockscout tokentx / Solana signatures
+/ TonAPI). Wallet stables are cash: invested = current balance.
+n/d is a LAST resort, only when the deposit txs genuinely cannot be
+found keyless, with a one-line reason. USD at deposit-date price only
+where cheap (DefiLlama historical, keyless); otherwise token units
+plus the deposit date. Approximations are labelled plainly ("≈").
 
 Addresses come from the command line only — never hardcoded, never
 committed with balances:
 
     python3 positions.py --evm 0x... --evm 0x... --ton UQ... --sol ...
+        [--label 0x...:L1] [--deposit-cache PATH] [--refresh-deposits]
 
 How each chain is listed (all keyless, stdlib only):
 
@@ -22,7 +32,17 @@ registry misses — best effort: Rabby rate-limits this VM often, so a
 failure is non-fatal and the registry still covers the majors. On top:
 Morpho vault + market positions (GraphQL userByAddress), Hyperliquid
 spot / perps / vaults (info API), Merkl claimable rewards.
+Invested: ONE Blockscout tokentx scan per wallet (eth.blockscout.com,
+sort=asc — the contractaddress+sort=asc combination 500s, so the
+filter is client-side). Maple = net USDC to the SyrupRouter; Fluid =
+net USDT to the FluidLiquidityProxy; sUSDe = net USDe to the
+StakedUSDe contract; stETH = net mints from 0x0. Base/Optimism
+Blockscout is Cloudflare-blocked / 301 from this VM, so Base
+positions (Morpho exmUSDC) have no keyless deposit history — n/d.
 TON — TonAPI account + jettons; Storm vaults API for SLP rates/APR.
+Invested: USDT-SLP = net USDT flow to/from the Storm USDT vault
+(USDT jetton history, deduped by event_id). TON-SLP history is
+incomplete (3 transfers netting to 0 — mints not visible) — n/d.
 Solana — getTokenAccountsByOwner on BOTH token programs (SPL
 TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA AND Token-2022
 TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb — querying only SPL
@@ -39,6 +59,9 @@ So11111111111111111111111111111111111111112, USDS
 USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA. USDC entries price at
 the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
 entries at rate 1.0 (floor, unverified).
+Invested: net underlying flow from the obligation's (or token
+account's) txs — getSignaturesForAddress + getTransaction, per-mint
+balance deltas for wallet-owned accounts.
 
 Cleanup rules (from defi-accountant): drop zero-balance positions;
 SOL token balance > 0, native SOL > 0.001, TON jettons > 0.001,
@@ -50,13 +73,14 @@ yields; Storm SLP from the Storm vaults API). Never invent a rate:
 unknown prints n/d with the source. Morpho vault APY is n/d
 (GraphQL netApy returns 0, REST has no APY field).
 
-Risk column: classification + the watchlist check that covers the
-position — it wires the lister output to the watchlist, it does not
-duplicate alert logic. Classes follow the owner's stablecoin
-keep-list (Dec 4, 2026): KEEP = USDC, USDT, eUSD only. SYNTHETIC =
-any stablecoin-pegged receipt/yield token that is not one of those
-(syrupUSDC, sUSDe, fUSDT, jUSDC, HLP shares, jlUSDS, exmUSDC, USDR).
-OTHER = everything else (not a stablecoin — out of keep-list scope).
+Risk column: REAL risks only, no noise. Live checks recomputed from
+the watch.py state baselines (peg outside $0.98–$1.02, NAV down >2%
+vs yesterday, stETH/ETH < 0.98, Morpho share price down >1%, HLP
+equity down >2%, perp liquidation price) plus the two documented
+structural flags (Maple self-lending, eUSD 50% Morpho exposure).
+Everything else prints "—". News-driven risks surface via the daily
+news scan, not this table.
+
 NOTE on eUSD: the owner's eUSD is Reserve Protocol "Electronic
 Dollar" (Base 0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4) — a basket
 of yield-bearing USDC/USDT derivatives (~65% USDC / 25% USDT / 10%
@@ -73,19 +97,22 @@ position #451323 (needs NPM reads), Polygon POL staking, DeDust /
 Coffee LP price (pool lookup ambiguous), fragSOL price (not on
 DefiLlama), fUSDT USD (Fluid exchange rate has no keyless source),
 Solend exchange rate (July-implied 1.302, unverified), DeBank is
-EVM-only (never use it for SOL/TON), Jupiter price API returns
-nothing from this VM, 1inch API is key-gated + HTML-blocked from
-this VM (trade history: use Blockscout tokentx per chain instead).
+EVM-only (never for SOL/TON), Jupiter price API returns nothing
+from this VM, 1inch API is key-gated + HTML-blocked from this VM
+(trade history: use Blockscout tokentx per chain instead).
 """
 
 import argparse
 import base64
 import json
+import os
 import sys
 import time
 import urllib.request
+from datetime import datetime, timezone
 
 UA = {"User-Agent": "position-sentry/1.0"}
+ZERO = "0x0000000000000000000000000000000000000000"
 
 # --- verified contracts (Dec 4, 2026; see SKILL.md for provenance) ---
 # (symbol, address, decimals, coingecko id or None)
@@ -128,8 +155,32 @@ EVM_TOKENS = {
 STATIC_PRICES = {
     "eUSD": (0.9984, "Merkl"),
 }
+# Protocol/app label per EVM receipt token — the table's Protocol/app
+# column names the protocol, not the wallet that holds the token.
+EVM_PROTOCOL = {
+    "syrupUSDC": ("Maple", "syrupUSDC"),
+    "sUSDe": ("Ethena", "sUSDe"),
+    "fUSDT": ("Fluid", "fUSDT lending"),
+    "stETH": ("Lido", "stETH"),
+    "cbETH": ("Coinbase", "cbETH"),
+    "eUSD": ("Reserve", "eUSD"),
+    "MORPHO": ("Morpho", "token"),
+}
 # native chain symbols for eth_getBalance pricing
 NATIVE_CG = {"ethereum": "ethereum", "base": "ethereum", "optimism": "ethereum"}
+
+# --- deposit / invested derivation (see "Total invested" above) ---
+SYRUP_ROUTER = "0x134ccaaa4f1e4552ec8aecb9e4a2360ddcf8df76"  # Maple SyrupRouter (verified Dec 4)
+FLUID_PROXY = "0x52aa899454998be5b000ad077a46bbe360f4e497"   # FluidLiquidityProxy
+USDC_CONTRACT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+USDT_CONTRACT = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+USDE_CONTRACT = "0x4c9EDD5852cd905f086C759E8383e09bff1E68b3"  # Ethena USDe (40 hex chars — the earlier 38-char constant silently matched nothing)
+SUSDE_CONTRACT = "0x9d39A5DE30e57443BfF2A8307A4256c8797A3497"
+STETH_CONTRACT = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84"
+WETH_CONTRACT = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+BLOCKSCOUT_ETH = "https://eth.blockscout.com/api"
+TON_USDT_MASTER = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe"  # Tether USDT jetton master
+USDS_MINT_SOL = "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA"
 
 MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
 MORPHO_CHAINS = [1, 8453, 42161, 10, 137]
@@ -164,53 +215,20 @@ COINGECKO_URL = (
 )
 DEFILLAMA_COINS = "https://coins.llama.fi/prices/current/"
 DEFILLAMA_YIELDS = "https://yields.llama.fi/pools"
+DEFILLAMA_HISTORICAL = "https://coins.llama.fi/prices/historical/{ts}/{key}"
 
-KEEP = {"USDC", "USDT", "eUSD"}
-SYNTHETIC = {"sUSDe", "syrupUSDC", "fUSDT", "jUSDC", "HLP", "USDR",
-             "jlUSDS", "jlUSDC", "exmUSDC", "cUSDC", "cUSDS"}
-# cUSDC/cUSDS are Solend receipt tokens — on the close list per the
-# Dec 4 stablecoin audit (see SKILL.md). cSOL is a SOL deposit, not
-# a stablecoin receipt, so it stays OTHER.
-SPAM = {"1", "FAM", "PAP", "PORT", "ՍꓢⅮТ"}  # dust/poison tokens seen on B3
+# Positions that were already in the July 2026 snapshot (existence only
+# — NEVER used for invested amounts). Used solely for the "≤ 2026-07-23"
+# date fallback where tx history cannot be fetched.
+JULY_SNAPSHOT_ASSETS = {"TON-SLP", "LP", "GRAM/USDT LP", "YT USDT-SLP"}
 
-RISK = {
-    "USDC": "peg check (watch.py)",
-    "USDT": "peg check (watch.py)",
-    "eUSD": "Reserve Protocol Electronic Dollar — basket of yield-bearing USDC/USDT derivatives (~65% USDC / 25% USDT / 10% PYUSD); new basket carries 50% Morpho exposure (Gauntlet vaults)",
-    "syrupUSDC": "NAV check; Maple self-lending (Bitquery Nov 2026); withdrawal queue ~45h median; receipt token — on close list (not a hedge synthetic, user may carve out on review)",
-    "sUSDe": "NAV check; delta-hedge synthetic — the only true trading/hedge synthetic (user definition)",
-    "fUSDT": "Fluid Mar 2026 bad debt (repaired); DEX v1 paused Nov 26-29 (repaired); receipt token — on close list",
-    "exmUSDC": "Morpho share-price check; utilization; vault APY n/d; receipt token — on close list",
-    "jUSDC": "Veranta junior tranche; contract unresolved — DeBank only; on close list",
-    "HLP": "equity -2%/day check; APR print only; counterparty risk; on close list",
-    "stETH": "ratio check (<0.98 alert)",
-    "cbETH": "LST; ratio check (Coinbase)",
-    "cbBTC": "wrapped BTC (Coinbase)",
-    "jlUSDS": "Jupiter Lend receipt; on close list",
-    "cUSDC": "Solend receipt; on close list",
-    "cUSDS": "Solend receipt; on close list",
-    "cSOL": "Solend SOL deposit",
-    "fragSOL": "fragmetric receipt; priced at SOL price (proxy — LST ~1 SOL; not on DefiLlama)",
-    "USDT-SLP": "Storm vault; LP risk",
-    "TON-SLP": "Storm vault; LP risk",
-    "LP": "DeDust LP; price n/d (pool lookup ambiguous)",
-    "GRAM/USDT LP": "Coffee LP; price n/d (pool lookup ambiguous)",
-    "DeDust LP": "LP; price n/d (pool lookup ambiguous)",
-    "Coffee LP": "LP; price n/d",
-    "SOL": "-",
-    "TON": "-",
-    "HYPE": "-",
-    "JUP": "-",
-    "USOL": "HL spot; ~SOL",
-    "MAX": "HL spot; price n/d",
-    "UPUMP": "HL spot; price n/d",
-    "MORPHO": "governance only",
-    "OP": "governance; dust",
-    "LINEA": "governance; dust",
-    "STRK": "governance; dust",
-    "PAXG": "gold-backed token",
-    "POL": "governance; dust",
+# Structural risk flags — documented, ongoing, real. Nothing else is
+# printed as a risk unless a live check fires (see compute_risk).
+STRUCTURAL_RISK = {
+    "syrupUSDC": "Maple self-lending (Bitquery Nov 2026: 70% of loans to affiliates)",
+    "eUSD": "basket 50% Morpho exposure (Gauntlet vaults)",
 }
+SPAM = {"1", "FAM", "PAP", "PORT", "ՍꓢⅮТ"}  # dust/poison tokens seen on B3
 
 GAPS = [
     "AsterDEX — in-app only, account privacy blocks keyless reads",
@@ -219,11 +237,14 @@ GAPS = [
     "Uniswap V3 NFT #451323 — needs NPM reads; manual",
     "Polygon POL staking + USDR — contracts unresolved; manual",
     "CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts not in registry; Rabby returns [] from this VM",
-    "DeDust / Coffee LP — price n/d (pool lookup ambiguous)",
+    "DeDust / Coffee LP — priced via TonAPI (currencies=usd); invested n/d (LP deposit amounts need pool tx parsing)",
     "fragSOL — priced at SOL price (proxy; not on DefiLlama; July-implied 1.124x SOL, unverified)",
-    "fUSDT USD — n/d (Fluid exchange rate has no keyless source; Aug 19 redeem was 1.2015, stale)",
+    "fUSDT USD — DeFiLlama by contract (~$1.20, the redemption rate; Aug 19 redeem was 1.2015, consistent)",
     "Morpho vault APY — n/d (GraphQL netApy 0, REST has no APY field)",
-    "Solend exchange rates — USDC July-implied 1.302 (floor, rate only rises); SOL/USDS entries priced at rate 1.0 (floor, unverified); live rates not derivable from the reserve account with known offsets",
+    "Morpho exmUSDC invested — n/d (Base deposit history unfetchable keyless: Base Blockscout Cloudflare-blocked from this VM; Base publicnode needs an archive token)",
+    "TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3 transfers netting to 0 — mints not visible; check in the Storm app)",
+    "Solend exchange rates — USDC July-implied 1.302 (floor, rate only rises); SOL/USDS entries priced at rate 1.0 (floor, unverified); cSOL shares are lamports (÷1e9, not 1e6); live rates not derivable from the reserve account with known offsets",
+    "Solend invested vs current value gap (Dec 4): net USDC sent into the main obligation is $16,020.37, but the live cUSDC entries total ~$42,555 at the 1.302 rate — the obligation's 9 txs do not explain the full position; possible earlier deposit via a path not visible in the obligation's signatures. Flagged, not papered over.",
     "DeBank is EVM-only (never for SOL/TON); Jupiter price API empty from this VM",
     "1inch API is key-gated + HTML-blocked from this VM; trade history via Blockscout tokentx per chain",
 ]
@@ -248,8 +269,27 @@ def get_json(url, data=None, timeout=20, retries=2):
 
 
 def rpc(url, method, params, timeout=20):
-    return get_json(url, {"jsonrpc": "2.0", "id": 1, "method": method,
-                          "params": params}, timeout=timeout)["result"]
+    """JSON-RPC with retries on RPC-level errors too (a 429 comes back
+    as HTTP 200 with an "error" body — get_json alone would return it
+    and the ["result"] lookup would raise a bare KeyError)."""
+    last = None
+    for attempt in range(4):
+        try:
+            d = get_json(url, {"jsonrpc": "2.0", "id": 1, "method": method,
+                               "params": params}, timeout=timeout)
+        except Exception as e:
+            last = e
+            time.sleep(2 * (attempt + 1))
+            continue
+        if "result" in d:
+            return d["result"]
+        err = d.get("error") or {}
+        # -32602 is an invalid param — retrying never helps.
+        if err.get("code") == -32602:
+            raise Exception(f"RPC error {method}: {err}")
+        last = Exception(f"RPC error {method}: {err}")
+        time.sleep(2 * (attempt + 1))
+    raise last
 
 
 def sol_rpc(method, params, timeout=20):
@@ -287,530 +327,6 @@ def fmt_apr(a):
     return "n/d" if a is None else f"{a:.2f}%"
 
 
-def classify(asset):
-    if asset in KEEP:
-        return "KEEP"
-    if asset in SYNTHETIC:
-        return "SYNTHETIC"
-    return "OTHER"
-
-
-def risk_for(asset, extra=""):
-    r = RISK.get(asset, "-")
-    return f"{r} {extra}".strip() if extra else r
-
-
-class Lister:
-    def __init__(self):
-        self.rows = []       # dicts: wallet, chain, protocol, pool, asset, balance, usd, apr, class, risk
-        self.notes = []      # non-fatal source problems, printed at the end
-        self.prices = {}     # coingecko id -> usd
-        self.dl_prices = {}  # "solana:<mint>" -> usd
-        self.yields = {}     # (project, symbol) -> apy, largest-TVL match
-
-    def add(self, wallet, chain, protocol, pool, asset, balance, usd, apr=None, extra=""):
-        # drop sub-$0.01 dust rows (a $0.00 USDT speck is noise, not a position)
-        if usd is not None and 0 <= usd < 0.01:
-            return
-        self.rows.append({
-            "wallet": wallet, "chain": chain, "protocol": protocol,
-            "pool": pool, "asset": asset, "balance": balance, "usd": usd,
-            "apr": apr, "class": classify(asset),
-            "risk": risk_for(asset, extra),
-        })
-
-    def price_cg(self, cid):
-        try:
-            return float(self.prices[cid]["usd"])
-        except (KeyError, TypeError, ValueError):
-            return None
-
-    def load_prices(self):
-        try:
-            self.prices = get_json(COINGECKO_URL)
-        except Exception as e:
-            self.notes.append(f"CoinGecko failed: {e} (prices n/d)")
-            self.prices = {}
-        # DeFiLlama fallback when CoinGecko drops an id (it dropped
-        # lido-staked-ether on Dec 4, leaving stETH USD n/d). Same
-        # fallback watch.py uses for the stETH/ETH ratio.
-        missing = [cid for cid in ("lido-staked-ether", "ethereum")
-                   if cid not in self.prices]
-        if missing:
-            contracts = {
-                "lido-staked-ether": "ethereum:0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
-                "ethereum": "ethereum:0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-            }
-            try:
-                keys = ",".join(contracts[c] for c in missing)
-                dl = get_json(DEFILLAMA_COINS + keys, timeout=20)["coins"]
-                for cid in missing:
-                    p = dl.get(contracts[cid], {}).get("price")
-                    if p:
-                        self.prices[cid] = {"usd": p}
-            except Exception as e:
-                self.notes.append(f"DeFiLlama price fallback failed: {e}")
-        # static prices are a fallback for the token loop, not a
-        # CoinGecko id — see check_evm (CoinGecko first, then static).
-
-    def load_yields(self):
-        """DefiLlama yields, largest-TVL pool per (project, symbol)."""
-        try:
-            d = get_json(DEFILLAMA_YIELDS, timeout=30)
-        except Exception as e:
-            self.notes.append(f"DefiLlama yields failed: {e} (APRs n/d)")
-            return
-        best = {}
-        for p in d.get("data", []):
-            key = ((p.get("project") or "").lower(), (p.get("symbol") or "").upper())
-            tvl = p.get("tvlUsd") or 0
-            if key not in best or tvl > best[key][0]:
-                best[key] = (tvl, p.get("apy"))
-        for (proj, sym), (_tvl, apy) in best.items():
-            self.yields[(proj, sym)] = apy
-
-    def yield_for(self, project, symbol):
-        a = self.yields.get((project.lower(), symbol.upper()))
-        return a if a is not None else None
-
-
-    # ---------------- EVM ----------------
-
-    def evm_balance_of(self, chain, token_addr, wallet):
-        """balanceOf via eth_call on the chain's publicnode RPC."""
-        data = "0x70a08231" + wallet[2:].lower().zfill(64)
-        res = rpc(EVM_RPC[chain], "eth_call",
-                  [{"to": token_addr, "data": data}, "latest"])
-        return int(res, 16)
-
-    def evm_native(self, chain, wallet):
-        res = rpc(EVM_RPC[chain], "eth_getBalance", [wallet, "latest"])
-        return int(res, 16) / 1e18
-
-    def check_evm(self, wallet):
-        seen = set()  # (chain, contract lower) already listed via registry
-        for chain, tokens in EVM_TOKENS.items():
-            # native balance (dust: keep only if > $1)
-            try:
-                eth = self.evm_native(chain, wallet)
-                p = self.price_cg(NATIVE_CG[chain])
-                if eth > 0 and p and eth * p > 1:
-                    self.add(wallet, chain, "wallet", "native", "ETH",
-                             eth, eth * p)
-            except Exception as e:
-                self.notes.append(f"{chain} native balance for {wallet[:10]}… failed: {e}")
-            for sym, addr, dec, cg in tokens:
-                try:
-                    raw = self.evm_balance_of(chain, addr, wallet)
-                except Exception as e:
-                    self.notes.append(f"{chain} {sym} balanceOf failed: {e}")
-                    continue
-                seen.add((chain, addr.lower()))
-                bal = raw / 10 ** dec
-                if bal == 0:
-                    continue
-                if sym in SPAM:
-                    continue
-                price = self.price_cg(cg) if cg else None
-                if price is None and sym in STATIC_PRICES:
-                    price = STATIC_PRICES[sym][0]  # Merkl fallback
-                usd = bal * price if price is not None else None
-                apr = None
-                extra = ""
-                if sym == "syrupUSDC":
-                    apr = self.yield_for("maple", "USDC")
-                elif sym == "sUSDe":
-                    apr = self.yield_for("ethena-usde", "SUSDE")
-                elif sym == "fUSDT":
-                    apr = self.yield_for("fluid-lending", "USDT")
-                    extra = "(Aug 19 redeem 1.2015 USDT/fUSDT, stale)"
-                elif sym == "stETH":
-                    apr = self.yield_for("lido", "STETH")
-                elif sym == "eUSD":
-                    if self.price_cg(cg) is None:
-                        extra = "(price: Merkl 0.9984 fallback)"
-                self.add(wallet, chain, "wallet", "token", sym, bal, usd, apr, extra)
-        # Rabby discovery for anything the registry misses (best effort)
-        self.check_rabby(wallet, seen)
-        # Morpho positions
-        self.check_morpho(wallet)
-        # Hyperliquid spot / perps / vaults
-        self.check_hyperliquid(wallet)
-        # Merkl claimable rewards
-        self.check_merkl(wallet)
-
-    def check_rabby(self, wallet, seen):
-        for attempt in range(3):
-            try:
-                d = get_json(RABBY_URL.format(wallet), timeout=20)
-                break
-            except Exception as e:
-                if attempt == 2:
-                    self.notes.append(f"Rabby token list for {wallet[:10]}… failed (rate-limited?): {e} — registry covers majors")
-                    return
-                time.sleep(5 * (attempt + 1))
-        items = d if isinstance(d, list) else d.get("tokens") or d.get("result") or []
-        for t in items:
-            try:
-                chain = (t.get("chain") or "").lower()
-                addr = (t.get("id") or "").lower()
-                if not addr or (chain, addr) in seen:
-                    continue
-                sym = t.get("symbol") or t.get("name") or addr[:8]
-                if sym in SPAM:
-                    continue
-                amt = float(t.get("amount") or 0)
-                price = t.get("price")
-                usd = amt * price if price else None
-                if usd is None or usd < 1:
-                    continue
-                self.add(wallet, chain or "?", "wallet", "token (rabby)",
-                         sym, amt, usd)
-            except Exception:
-                continue
-
-    def check_morpho(self, wallet):
-        q = (
-            'query { userByAddress(address: "%s", chainId: %d) { '
-            'vaultPositions { vault { address symbol } '
-            'state { shares assets assetsUsd } } '
-            'marketPositions { market { lltv loanAsset { symbol } '
-            'collateralAsset { symbol } } healthFactor '
-            'state { supplyAssets borrowAssets collateral } } } }'
-        )
-        for chain_id in MORPHO_CHAINS:
-            try:
-                d = get_json(MORPHO_GRAPHQL, {"query": q % (wallet, chain_id)})
-                u = (d.get("data") or {}).get("userByAddress") or {}
-            except Exception as e:
-                self.notes.append(f"Morpho GraphQL chain {chain_id} failed: {e}")
-                continue
-            for vp in u.get("vaultPositions") or []:
-                st = vp.get("state") or {}
-                shares = float(st.get("shares") or 0)
-                if shares == 0:
-                    continue
-                v = vp.get("vault") or {}
-                sym = v.get("symbol") or "vault"
-                assets_usd = st.get("assetsUsd")
-                usd = float(assets_usd) if assets_usd is not None else None
-                if usd is None and st.get("assets") is not None:
-                    usd = float(st["assets"]) / 1e6  # USDC vaults
-                chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
-                         10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
-                self.add(wallet, chain, "Morpho", "vault " + (v.get("address") or "")[:10],
-                         sym, shares / 1e18, usd, None,
-                         "(share price via watch.py; APY n/d)")
-            for mp in u.get("marketPositions") or []:
-                st = mp.get("state") or {}
-                borrow = float(st.get("borrowAssets") or 0)
-                supply = float(st.get("supplyAssets") or 0)
-                if borrow == 0 and supply == 0:
-                    continue
-                m = mp.get("market") or {}
-                loan = (m.get("loanAsset") or {}).get("symbol") or "?"
-                coll = (m.get("collateralAsset") or {}).get("symbol") or "?"
-                hf = mp.get("healthFactor")
-                chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
-                         10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
-                if borrow > 0:
-                    self.add(wallet, chain, "Morpho", f"borrow {loan}/{coll}",
-                             loan, -borrow / 1e6, -borrow / 1e6, None,
-                             f"(BORROW — healthFactor {hf})")
-                if supply > 0:
-                    self.add(wallet, chain, "Morpho", f"supply {loan}/{coll}",
-                             loan, supply / 1e6, supply / 1e6)
-
-    def check_hyperliquid(self, wallet):
-        try:
-            spot = get_json(HYPERLIQUID_INFO,
-                            {"type": "spotClearinghouseState", "user": wallet})
-        except Exception as e:
-            self.notes.append(f"Hyperliquid spot for {wallet[:10]}… failed: {e}")
-            spot = None
-        if spot:
-            for b in spot.get("balances") or []:
-                coin = b.get("coin")
-                total = float(b.get("total") or 0)
-                if total == 0 or coin in SPAM:
-                    continue
-                price = None
-                if coin == "USDC":
-                    price = 1.0
-                elif coin == "HYPE":
-                    price = self.price_cg("hyperliquid")
-                elif coin == "USOL":
-                    price = self.price_cg("solana")
-                usd = total * price if price is not None else None
-                self.add(wallet, "hyperliquid", "Hyperliquid", "spot",
-                         coin, total, usd)
-        try:
-            cl = get_json(HYPERLIQUID_INFO,
-                          {"type": "clearinghouseState", "user": wallet})
-        except Exception as e:
-            self.notes.append(f"Hyperliquid perps for {wallet[:10]}… failed: {e}")
-            cl = None
-        if cl:
-            # free USDC sitting in the perps account (July Sheet row
-            # "Perps Withdrawable") — distinct from the perp margins
-            # above, which are committed capital.
-            wd = float(cl.get("withdrawable") or 0)
-            if wd > 0:
-                self.add(wallet, "hyperliquid", "Hyperliquid", "perps",
-                         "USDC", wd, wd, None, "(withdrawable balance)")
-            for ap in cl.get("assetPositions") or []:
-                pos = (ap.get("position") or {})
-                coin = pos.get("coin")
-                szi = float(pos.get("szi") or 0)
-                if szi == 0:
-                    continue
-                margin = float(pos.get("marginUsed") or 0)
-                upl = float(pos.get("unrealizedPnl") or 0)
-                lev = (pos.get("leverage") or {}).get("value")
-                liq = pos.get("liquidationPx")
-                liq_s = f"${liq}" if liq else "n/d"
-                self.add(wallet, "hyperliquid", "Hyperliquid", "perp",
-                         coin + "/PERP", szi, margin + upl, None,
-                         f"(LEVERAGED LONG {lev}x — liquidation {liq_s}; "
-                         f"P&L ${upl:+,.2f})")
-        try:
-            eqs = get_json(HYPERLIQUID_INFO,
-                           {"type": "userVaultEquities", "user": wallet})
-        except Exception as e:
-            self.notes.append(f"Hyperliquid vaults for {wallet[:10]}… failed: {e}")
-            eqs = None
-        for v in eqs or []:
-            equity = float(v.get("equity") or 0)
-            if equity == 0:
-                continue
-            vault = v.get("vaultAddress")
-            apr = None
-            name = vault
-            try:
-                det = get_json(HYPERLIQUID_INFO,
-                               {"type": "vaultDetails", "vaultAddress": vault})
-                apr = float(det.get("apr") or 0) * 100
-                name = det.get("name") or vault
-            except Exception as e:
-                self.notes.append(f"HLP vaultDetails {vault} failed: {e}")
-            self.add(wallet, "hyperliquid", "Hyperliquid", f"vault {name}",
-                     "HLP", equity, equity, apr)
-
-    def check_merkl(self, wallet):
-        for chain_id in MERKL_CHAINS:
-            try:
-                d = get_json(
-                    f"https://api.merkl.xyz/v4/users/{wallet}/rewards"
-                    f"?chainId={chain_id}", timeout=20)
-            except Exception:
-                continue
-            items = d if isinstance(d, list) else []
-            for entry in items:
-                for r in entry.get("rewards") or []:
-                    tok = r.get("token") or {}
-                    amt = float(r.get("amount") or 0) / 10 ** int(tok.get("decimals") or 18)
-                    if amt == 0:
-                        continue
-                    price = tok.get("price")
-                    usd = amt * float(price) if price else None
-                    sym = tok.get("symbol") or "?"
-                    if sym in SPAM:
-                        continue
-                    chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
-                             10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
-                    self.add(wallet, chain, "Merkl", "claimable rewards",
-                             sym, amt, usd)
-
-
-    # ---------------- TON ----------------
-
-    def check_ton(self, wallet):
-        try:
-            acc = get_json(f"{TONAPI}/accounts/{wallet}")
-            ton = float(acc.get("balance") or 0) / 1e9
-        except Exception as e:
-            self.notes.append(f"TonAPI account {wallet[:10]}… failed: {e}")
-            return
-        ton_price = self.price_cg("the-open-network")
-        if ton > 0:
-            self.add(wallet, "ton", "wallet", "native", "TON", ton,
-                     ton * ton_price if ton_price else None)
-        try:
-            jets = get_json(f"{TONAPI}/accounts/{wallet}/jettons").get("balances", [])
-        except Exception as e:
-            self.notes.append(f"TonAPI jettons {wallet[:10]}… failed: {e}")
-            return
-        # Storm vaults: rate + APR per LP jetton master
-        storm = {}
-        try:
-            vaults = get_json(STORM_VAULTS, timeout=20)
-            if isinstance(vaults, dict):
-                vaults = vaults.get("vaults") or vaults.get("data") or []
-            for v in vaults or []:
-                master = ((v.get("config") or {}).get("lpJettonMaster") or "").lower()
-                rate = v.get("rate")
-                apr = (v.get("apr") or {}).get("year")
-                name = (v.get("config") or {}).get("asset", {}).get("name")
-                if master and rate is not None:
-                    storm[master] = (float(rate) / 1e9,
-                                     float(apr) if apr is not None else None,
-                                     name)
-        except Exception as e:
-            self.notes.append(f"Storm vaults API failed: {e} (SLP USD/APR n/d)")
-        usdt_price = self.price_cg("tether") or 1.0
-        for b in jets:
-            jet = b.get("jetton") or {}
-            if jet.get("verification") == "blacklist":
-                continue
-            dec = int(jet.get("decimals") or 0)
-            amt = int(b.get("balance") or 0) / 10 ** dec
-            if amt <= 0.001:
-                continue
-            sym = jet.get("symbol") or "?"
-            if sym == "USD₮":
-                sym = "USDT"  # TonAPI spells it with ₮; it is USDT (KEEP)
-            if sym in SPAM:
-                continue
-            master = (jet.get("address") or "").lower()
-            usd = None
-            apr = None
-            extra = ""
-            if master in storm:
-                rate, apr, _name = storm[master]
-                underlying = amt * rate
-                if sym in ("USDT-SLP", "USD₮-SLP") or "USDT" in sym.upper():
-                    usd = underlying * usdt_price
-                elif "TON" in sym.upper():
-                    usd = underlying * ton_price if ton_price else None
-                extra = f"(Storm rate {rate:.4f}, APR {apr}%)" if apr is not None else f"(Storm rate {rate:.4f})"
-            elif sym in ("USD₮", "USDT"):
-                usd = amt * usdt_price
-            # DeDust / Coffee LP and YT/PT: no keyless price — n/d
-            self.add(wallet, "ton", "TON DeFi", "jetton", sym, amt, usd, apr, extra)
-
-    # ---------------- Solana ----------------
-
-    def check_sol(self, wallet):
-        try:
-            bal = sol_rpc("getBalance", [wallet])["value"] / 1e9
-        except Exception as e:
-            self.notes.append(f"Solana getBalance {wallet[:10]}… failed: {e}")
-            return
-        sol_price = self.price_cg("solana")
-        if bal > 0.001:
-            self.add(wallet, "solana", "wallet", "native", "SOL", bal,
-                     bal * sol_price if sol_price else None)
-        # both token programs — SPL-only once hid fragSOL (Token-2022)
-        mints = {}
-        for prog in (SOL_PROGRAM_SPL, SOL_PROGRAM_2022):
-            try:
-                accts = sol_rpc("getTokenAccountsByOwner",
-                            [wallet, {"programId": prog},
-                             {"encoding": "jsonParsed"}])["value"]
-            except Exception as e:
-                self.notes.append(f"Solana token accounts ({prog[:8]}…) failed: {e}")
-                continue
-            for a in accts:
-                info = a["account"]["data"]["parsed"]["info"]
-                amt = info["tokenAmount"]["uiAmount"]
-                if not amt:
-                    continue
-                mint = info["mint"]
-                mints[mint] = mints.get(mint, 0) + amt
-        if mints:
-            try:
-                keys = ",".join("solana:" + m for m in mints)
-                dl = get_json(DEFILLAMA_COINS + keys, timeout=20)["coins"]
-                self.dl_prices.update({k: v["price"] for k, v in dl.items()})
-            except Exception as e:
-                self.notes.append(f"DefiLlama coins failed: {e} (SPL USD n/d)")
-        known = {JUP_MINT: "JUP", USDC_MINT_SOL: "USDC",
-                 JLUSDS_MINT: "jlUSDS", FRAGSOL_MINT: "fragSOL",
-                 SOL_MINT: "wSOL"}
-        for mint, amt in sorted(mints.items()):
-            sym = known.get(mint, mint[:8] + "…")
-            if sym in SPAM:
-                continue
-            price = self.dl_prices.get("solana:" + mint)
-            if price is None and sym == "fragSOL":
-                price = sol_price  # proxy: LST ~1 SOL (not on DefiLlama)
-            usd = amt * price if price is not None else None
-            extra = ""
-            if sym == "fragSOL":
-                extra = "(priced at SOL price, proxy)"
-            self.add(wallet, "solana", "Solana", "token", sym, amt, usd, None, extra)
-        # Solend obligations (Save): up to 10 deposit entries, stride
-        # 88 bytes from the first reserve at offset 204 (amount = u64
-        # LE at reserve+32). The July Sheet read only entry 0 and
-        # missed a second USDC deposit, a SOL deposit, a second
-        # obligation (USDS) and SOL.2's USDC deposit — read them all.
-        # Each entry's reserve is identified by its liquidity mint
-        # (bytes 42..74 of the reserve account).
-        try:
-            accts = sol_rpc("getProgramAccounts",
-                        [SOLEND_PROGRAM,
-                         {"encoding": "base64",
-                          "filters": [{"memcmp": {"offset": 42, "bytes": wallet}}]}],
-                        timeout=30)
-        except Exception as e:
-            self.notes.append(f"Solend getProgramAccounts failed: {e}")
-            accts = []
-        for a in accts:
-            raw = base64.b64decode(a["account"]["data"][0])
-            for i in range(10):
-                res_off, amt_off = 204 + 88 * i, 236 + 88 * i
-                if len(raw) < amt_off + 8:
-                    break
-                shares = int.from_bytes(raw[amt_off:amt_off + 8], "little")
-                if shares == 0:
-                    continue
-                reserve = b58encode(raw[res_off:res_off + 32])
-                asset, dec, csym, rate, rate_note = self.solend_reserve(reserve)
-                units = shares / 10 ** dec
-                if asset == "SOL":
-                    sol_p = self.price_cg("solana")
-                    usd = units * rate * sol_p if sol_p else None
-                elif asset in ("USDC", "USDS"):
-                    usd = units * rate
-                else:
-                    usd = None
-                apr = self.yield_for("save", asset)
-                self.add(wallet, "solana", "Solend", f"lending {asset}",
-                         csym, shares, usd, apr,
-                         f"(shares {shares:,}; rate {rate_note})")
-
-    def solend_reserve(self, reserve):
-        """(asset, decimals, cToken symbol, rate, rate note) for a
-        Solend reserve address. Identifies the asset by the reserve
-        account's liquidity mint (bytes 42..74). Cached per run."""
-        if not hasattr(self, "_reserve_cache"):
-            self._reserve_cache = {}
-        if reserve in self._reserve_cache:
-            return self._reserve_cache[reserve]
-        result = ("?", 6, "c?", None, "(reserve unreadable)")
-        try:
-            info = sol_rpc("getAccountInfo",
-                           [reserve, {"encoding": "base64"}])["value"]
-            raw = base64.b64decode(info["data"][0])
-            mint = b58encode(raw[42:74])
-        except Exception as e:
-            self.notes.append(f"Solend reserve {reserve[:8]}… unreadable: {e}")
-            self._reserve_cache[reserve] = result
-            return result
-        known = {
-            USDC_MINT_SOL: ("USDC", 6, "cUSDC", SOLEND_RATE_JULY,
-                            f"July-implied {SOLEND_RATE_JULY}, unverified (floor)"),
-            SOL_MINT: ("SOL", 9, "cSOL", 1.0, "1.0 assumed (floor, unverified)"),
-            "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA": (
-                "USDS", 6, "cUSDS", 1.0, "1.0 assumed (floor, unverified)"),
-            "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": (
-                "USDT", 6, "cUSDT", 1.0, "1.0 assumed (floor, unverified)"),
-        }
-        result = known.get(mint, ("?" + mint[:8], 6, "c?", None, "(unknown reserve)"))
-        self._reserve_cache[reserve] = result
-        return result
-
-
 def b58encode(b):
     """Base58 encode bytes (stdlib only — no base58 module)."""
     alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -822,51 +338,1238 @@ def b58encode(b):
     return "1" * (len(b) - len(b.lstrip(b"\x00"))) + s
 
 
+def iso_date(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).date().isoformat()
+
+
+class Deposits:
+    """Total invested, one uniform rule: the underlying the wallet sent
+    INTO the protocol, read from tx history. Results cached 7 days in
+    a JSON file (private cache, never in the repo); --refresh-deposits
+    forces a live re-read. Every method returns a dict:
+    {net, first, n_dep, n_wd, unit} where net is the NET underlying
+    sent in (deposits minus withdrawals), first is the first-deposit
+    date (YYYY-MM-DD) or None, unit is the underlying token symbol."""
+
+    TTL = 7 * 86400
+
+    def __init__(self, cache_path, refresh=False):
+        self.cache_path = os.path.expanduser(cache_path)
+        self.refresh = refresh
+        self.cache = {}
+        self.notes = []
+        try:
+            with open(self.cache_path) as f:
+                self.cache = json.load(f)
+        except Exception:
+            self.cache = {}
+        self._evm_scans = {}
+        self._hl = {}
+        self._sol_flows = {}  # obligation/ATA addr -> {mint: {...}}
+        self._sol_failures = {}  # addr -> count of tx fetches that failed
+
+    def save(self):
+        try:
+            os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
+            with open(self.cache_path, "w") as f:
+                json.dump(self.cache, f)
+        except Exception as e:
+            self.notes.append(f"deposit cache save failed: {e}")
+
+    def _cached(self, key, fn):
+        if not self.refresh:
+            e = self.cache.get(key)
+            if e and time.time() - e.get("at", 0) <= self.TTL:
+                return e["val"]
+        val = fn()
+        self.cache[key] = {"val": val, "at": time.time()}
+        return val
+
+    def hist_price(self, chain, addr, date_str):
+        """Price of a token at noon UTC on date_str (DefiLlama, keyless)."""
+        if not date_str:
+            return None
+        key = f"hist:{chain}:{addr}@{date_str}"
+        if not self.refresh:
+            e = self.cache.get(key)
+            if e and time.time() - e.get("at", 0) <= self.TTL:
+                return e["val"]
+        try:
+            ts = int(datetime.strptime(date_str, "%Y-%m-%d")
+                     .replace(tzinfo=timezone.utc).timestamp()) + 43200
+            d = get_json(DEFILLAMA_HISTORICAL.format(ts=ts, key=f"{chain}:{addr}"),
+                         timeout=20)
+            p = float(d["coins"][f"{chain}:{addr}"]["price"])
+        except Exception as e:
+            self.notes.append(f"historical price {chain}:{addr[:10]} {date_str} failed: {e}")
+            return None
+        self.cache[key] = {"val": p, "at": time.time()}
+        return p
+
+    # ---------------- EVM (eth.blockscout.com only) ----------------
+
+    def evm_scan(self, wallet):
+        """All token transfers for the wallet, oldest first. One scan
+        per wallet, reused for every EVM invested derivation. The
+        contractaddress+sort=asc combination 500s on Blockscout, so
+        the filter is client-side."""
+        if wallet in self._evm_scans:
+            return self._evm_scans[wallet]
+        out = []
+        for page in range(1, 31):
+            url = (f"{BLOCKSCOUT_ETH}?module=account&action=tokentx"
+                   f"&address={wallet}&page={page}&offset=100&sort=asc")
+            try:
+                d = get_json(url, timeout=30, retries=4)
+            except Exception as e:
+                self.notes.append(f"Blockscout tokentx {wallet[:10]}… p{page} failed: {e}")
+                break
+            res = d.get("result") or []
+            if not isinstance(res, list):
+                break
+            out += [t for t in res if isinstance(t, dict)]
+            if len(res) < 100:
+                break
+        self._evm_scans[wallet] = out
+        return out
+
+    def evm_net_to(self, wallet, underlying, vault, decimals, unit):
+        """Net underlying sent to `vault` minus received back."""
+        def compute():
+            txs = self.evm_scan(wallet)
+            w, v, u = wallet.lower(), vault.lower(), underlying.lower()
+            deps = [t for t in txs if (t.get("contractAddress") or "").lower() == u
+                    and (t.get("to") or "").lower() == v]
+            reds = [t for t in txs if (t.get("contractAddress") or "").lower() == u
+                    and (t.get("from") or "").lower() == v]
+            dsum = sum(int(t["value"]) for t in deps) / 10 ** decimals
+            rsum = sum(int(t["value"]) for t in reds) / 10 ** decimals
+            first = iso_date(int(deps[0]["timeStamp"])) if deps else None
+            return {"net": dsum - rsum, "first": first,
+                    "n_dep": len(deps), "n_wd": len(reds), "unit": unit}
+        return self._cached(f"evm_net_to:{wallet}:{vault}", compute)
+
+    def evm_mints(self, wallet, token, decimals, unit):
+        """Net mints from 0x0 minus outgoing (e.g. stETH: ETH in)."""
+        def compute():
+            txs = self.evm_scan(wallet)
+            w, c = wallet.lower(), token.lower()
+            mints = [t for t in txs if (t.get("contractAddress") or "").lower() == c
+                     and (t.get("from") or "").lower() == ZERO
+                     and (t.get("to") or "").lower() == w]
+            outs = [t for t in txs if (t.get("contractAddress") or "").lower() == c
+                    and (t.get("from") or "").lower() == w]
+            msum = sum(int(t["value"]) for t in mints) / 10 ** decimals
+            osum = sum(int(t["value"]) for t in outs) / 10 ** decimals
+            first = iso_date(int(mints[0]["timeStamp"])) if mints else None
+            return {"net": msum - osum, "first": first,
+                    "n_dep": len(mints), "n_wd": len(outs), "unit": unit}
+        return self._cached(f"evm_mints:{wallet}:{token}", compute)
+
+    # ---------------- Hyperliquid ----------------
+
+    def hl_data(self, wallet):
+        if wallet in self._hl:
+            return self._hl[wallet]
+        d = {"ledger": [], "fills": [], "meta": {}, "pair": {}}
+        try:
+            d["ledger"] = get_json(HYPERLIQUID_INFO,
+                {"type": "userNonFundingLedgerUpdates", "user": wallet})
+        except Exception as e:
+            self.notes.append(f"HL ledger {wallet[:10]}… failed: {e}")
+        try:
+            d["fills"] = get_json(HYPERLIQUID_INFO,
+                                  {"type": "userFills", "user": wallet})
+        except Exception as e:
+            self.notes.append(f"HL fills {wallet[:10]}… failed: {e}")
+        try:
+            meta = get_json(HYPERLIQUID_INFO, {"type": "spotMeta"})
+            d["meta"] = {t["index"]: t["name"] for t in meta.get("tokens", [])}
+            d["pair"] = {u["index"]: u["tokens"][0]
+                         for u in meta.get("universe", [])}
+        except Exception as e:
+            self.notes.append(f"HL spotMeta failed: {e}")
+        self._hl[wallet] = d
+        return d
+
+    def hl_vault(self, wallet, vault):
+        """Net USDC into the HLP vault, from the HL ledger."""
+        def compute():
+            d = self.hl_data(wallet)
+            deps = [x for x in d["ledger"]
+                    if (x.get("delta") or {}).get("type") == "vaultDeposit"
+                    and (x["delta"].get("vault") or "").lower() == vault.lower()]
+            wds = [x for x in d["ledger"]
+                   if (x.get("delta") or {}).get("type") == "vaultWithdraw"
+                   and (x["delta"].get("vault") or "").lower() == vault.lower()]
+            dep = sum(float(x["delta"].get("usdc") or 0) for x in deps)
+            wd = sum(float(x["delta"].get("usdc") or 0) for x in wds)
+            first = iso_date(min(x["time"] for x in deps) / 1000) if deps else None
+            return {"net": dep - wd, "first": first,
+                    "n_dep": len(deps), "n_wd": len(wds), "unit": "USDC"}
+        return self._cached(f"hl_vault:{wallet}:{vault}", compute)
+
+    def hl_spot_net(self, wallet, coin):
+        """Net USD spent on spot buys minus sells for `coin` (fills).
+        Only spot pairs (coin "@N"); perp fills are excluded — a perp
+        has no deposit principal. userFills returns the full history
+        for these wallets (13 and 9 fills); if the API truncates,
+        invested is understated."""
+        def compute():
+            d = self.hl_data(wallet)
+            net, first, n = 0.0, None, 0
+            for f in d["fills"]:
+                c = f.get("coin") or ""
+                if not c.startswith("@"):
+                    continue
+                name = d["meta"].get(d["pair"].get(int(c[1:])))
+                if name != coin:
+                    continue
+                net += float(f["sz"]) * float(f["px"]) \
+                    if f.get("side") == "B" else -float(f["sz"]) * float(f["px"])
+                n += 1
+                dt = iso_date(f["time"] / 1000)
+                if first is None or dt < first:
+                    first = dt
+            return {"net": net, "first": first, "n_dep": n, "n_wd": 0,
+                    "unit": "USDC"}
+        return self._cached(f"hl_spot:{wallet}:{coin}", compute)
+
+    # ---------------- Solana ----------------
+
+    def sol_wallet_flows(self, addr, wallet):
+        """Net underlying sent in, from the txs touching `addr`
+        (a Solend obligation or a receipt-token account). Per mint:
+        {"net": net_sent_in (positive), "first": first_deposit_date,
+        "txs": [(date, sent_in_amount), ...] for per-date pricing}.
+        Wallet-owned accounts only; native SOL deltas ignore
+        sub-0.01 noise (fees)."""
+        if addr in self._sol_flows:
+            return self._sol_flows[addr]
+        flows = {}
+        failed = 0
+        try:
+            sigs = sol_rpc("getSignaturesForAddress", [addr, {"limit": 1000}]) or []
+        except Exception as e:
+            self.notes.append(f"Solana signatures {addr[:10]}… failed: {e}")
+            sigs = []
+        for s in sigs:
+            try:
+                tx = sol_rpc("getTransaction",
+                             [s["signature"],
+                              {"encoding": "jsonParsed",
+                               "maxSupportedTransactionVersion": 0}], timeout=30)
+            except Exception:
+                failed += 1
+                continue
+            time.sleep(0.25)  # stay under the public RPC rate limit
+            if not tx:
+                continue
+            meta = tx.get("meta") or {}
+            dt = iso_date(tx["blockTime"]) if tx.get("blockTime") else None
+            keys = tx["transaction"]["message"]["accountKeys"]
+            widx = next((i for i, k in enumerate(keys)
+                         if (k.get("pubkey") if isinstance(k, dict) else k) == wallet),
+                        None)
+            if widx is not None and meta.get("preBalances") and meta.get("postBalances"):
+                d = (meta["postBalances"][widx] - meta["preBalances"][widx]) / 1e9
+                if abs(d) > 0.01:
+                    self._acc_flow(flows, "SOL", d, dt)
+            pre = {(b["accountIndex"], b["mint"]):
+                   float(b["uiTokenAmount"]["amount"]) / 10 ** b["uiTokenAmount"]["decimals"]
+                   for b in (meta.get("preTokenBalances") or [])
+                   if b.get("owner") == wallet}
+            post = {(b["accountIndex"], b["mint"]):
+                    float(b["uiTokenAmount"]["amount"]) / 10 ** b["uiTokenAmount"]["decimals"]
+                    for b in (meta.get("postTokenBalances") or [])
+                    if b.get("owner") == wallet}
+            for k in set(pre) | set(post):
+                d = post.get(k, 0) - pre.get(k, 0)
+                if abs(d) < 0.000001:
+                    continue
+                self._acc_flow(flows, k[1], d, dt)
+        self._sol_flows[addr] = flows
+        self._sol_failures[addr] = failed
+        if failed:
+            self.notes.append(f"Solana tx fetches for {addr[:10]}… "
+                              f"failed: {failed} of {len(sigs)} — "
+                              f"invested from this account is partial or n/d")
+        return flows
+
+    @staticmethod
+    def _acc_flow(flows, mint, delta, dt):
+        # delta negative = wallet sent out (a deposit); store net SENT IN.
+        # txs keep SIGNED amounts (deposits positive, withdrawals
+        # negative) so the USD value nets correctly too.
+        e = flows.setdefault(mint, {"net": 0.0, "first": None, "txs": []})
+        e["net"] += -delta
+        if dt:
+            e["txs"].append((dt, -delta))
+            if delta < 0 and (e["first"] is None or dt < e["first"]):
+                e["first"] = dt
+
+    def sol_mint_flow(self, addr, wallet, mint):
+        """Net underlying sent in for one mint, from an account's txs.
+        Returns {"net", "first", "txs": [(date, amount), ...]}.
+        If every tx fetch failed the flow is empty and the result
+        carries "error" — a silent $0 would be worse than n/d."""
+        def compute():
+            flows = self.sol_wallet_flows(addr, wallet)
+            f = flows.get(mint, {"net": 0.0, "first": None, "txs": []})
+            failed = self._sol_failures.get(addr, 0)
+            out = {"net": f["net"], "first": f["first"], "txs": f["txs"],
+                   "n_dep": sum(1 for _, a in f["txs"] if a > 0),
+                   "n_wd": sum(1 for _, a in f["txs"] if a < 0),
+                   "unit": "SOL" if mint == "SOL" else mint[:8]}
+            if not f["txs"] and failed:
+                out["error"] = (f"{failed} tx fetches failed (RPC rate "
+                                "limit) — retry with --refresh-deposits")
+            elif failed:
+                out["partial"] = failed
+            return out
+        return self._cached(f"sol_flow:{addr}:{mint}", compute)
+
+    def sol_usd_at_deposit(self, chain, addr, txs):
+        """USD value of per-tx flows, each priced at its own date
+        (DefiLlama historical, cached). txs are SIGNED (deposits
+        positive, withdrawals negative) so the value nets correctly."""
+        total = 0.0
+        for dt, amt in txs:
+            p = self.hist_price(chain, addr, dt)
+            if p is None:
+                return None
+            total += amt * p
+        return total
+
+    # ---------------- TON ----------------
+
+    def ton_usdt_vault(self, wallet):
+        """Net USDT into the Storm USDT vault (USDT jetton history,
+        deduped by event_id)."""
+        def compute():
+            vaults = get_json(STORM_VAULTS, timeout=20)
+            if isinstance(vaults, dict):
+                vaults = vaults.get("vaults") or vaults.get("data") or []
+            usdt = next((v for v in vaults
+                         if ((v.get("config") or {}).get("asset") or {}).get("name") == "USDT"),
+                        None)
+            if not usdt:
+                return {"net": 0.0, "first": None, "n_dep": 0, "n_wd": 0,
+                        "unit": "USDT", "error": "Storm USDT vault not found"}
+            vault = ((usdt.get("config") or {}).get("vaultAddress") or "")
+            dep = wd = 0.0
+            n_dep = n_wd = 0
+            first_dep = first_wd = None
+            nxt, seen, pages = None, set(), 0
+            while pages < 30:
+                url = (f"{TONAPI}/accounts/{wallet}/jettons/{TON_USDT_MASTER}"
+                       f"/history?limit=100")
+                if nxt:
+                    url += f"&before_lt={nxt}"
+                d = get_json(url, timeout=30)
+                evs = d.get("events") or []
+                pages += 1
+                for e in evs:
+                    if e["event_id"] in seen:
+                        continue
+                    seen.add(e["event_id"])
+                    dt = iso_date(e["timestamp"])
+                    for a in e.get("actions", []):
+                        jt = a.get("JettonTransfer") or {}
+                        if not jt:
+                            continue
+                        amt = int(jt.get("amount") or 0) / 1e6
+                        if (jt.get("recipient") or {}).get("address") == vault:
+                            dep += amt
+                            n_dep += 1
+                            if first_dep is None or dt < first_dep:
+                                first_dep = dt
+                        if (jt.get("sender") or {}).get("address") == vault:
+                            wd += amt
+                            n_wd += 1
+                            if first_wd is None or dt < first_wd:
+                                first_wd = dt
+                nxt = d.get("next_from")
+                if not nxt or not evs:
+                    break
+            return {"net": dep - wd, "first": first_dep,
+                    "n_dep": n_dep, "n_wd": n_wd, "unit": "USDT"}
+        return self._cached(f"ton_usdt_vault:{wallet}", compute)
+
+
+class Lister:
+    def __init__(self, args, deposits):
+        self.args = args
+        self.D = deposits
+        self.rows = []
+        self.notes = []
+        self.prices = self.get_prices()
+        self.solend_rates = {}  # obligation pubkey -> {(reserve mint): shares, (reserve mint, "liq"): mint}
+
+    # ---------- prices ----------
+
+    def get_prices(self):
+        try:
+            return get_json(COINGECKO_URL, timeout=20) or {}
+        except Exception as e:
+            self.notes.append(f"CoinGecko failed: {e} — using DeFiLlama fallback")
+            try:
+                return get_json(DEFILLAMA_COINS + "ethereum:0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", timeout=20).get("coins", {})
+            except Exception as e2:
+                self.notes.append(f"DeFiLlama fallback failed: {e2}")
+                return {}
+
+    def price(self, cg_id, fallback=None):
+        try:
+            return float(self.prices[cg_id]["usd"])
+        except Exception:
+            return fallback
+
+    def price_llama(self, chain, addr):
+        if not hasattr(self, "_llama_cache"):
+            self._llama_cache = {}
+        key = f"{chain}:{addr}"
+        if key in self._llama_cache:
+            return self._llama_cache[key]
+        try:
+            d = get_json(DEFILLAMA_COINS + f"{chain}:{addr}", timeout=20)
+            p = float(d["coins"][f"{chain}:{addr}"]["price"])
+        except Exception:
+            p = None
+        self._llama_cache[key] = p
+        return p
+
+    def yields(self):
+        try:
+            return get_json(DEFILLAMA_YIELDS, timeout=30).get("data", [])
+        except Exception as e:
+            self.notes.append(f"DefiLlama yields failed: {e}")
+            return []
+
+    # ---------- row ----------
+
+    def add(self, wallet, chain, protocol, pool, asset, balance, usd, apr,
+            ctx=None, risk=""):
+        self.rows.append({
+            "wallet": wallet, "chain": chain, "protocol": protocol,
+            "pool": pool, "asset": asset, "balance": balance, "usd": usd,
+            "apr": apr, "risk": risk,
+            "invested": None, "invested_usd": None, "deposited": None,
+            "ctx": ctx or {},
+        })
+
+    # ---------- EVM ----------
+
+    def check_evm(self, wallet):
+        for chain, base in EVM_RPC.items():
+            for symbol, addr, dec, cg in EVM_TOKENS.get(chain, []):
+                try:
+                    r = rpc(base, "eth_call", [{"to": addr,
+                        "data": "0x70a08231000000000000000000000000" + wallet[2:].lower()},
+                        "latest"], timeout=30)
+                    bal = int(r, 16) / 10 ** dec
+                except Exception as e:
+                    self.notes.append(f"eth_call {symbol} {chain} failed: {e}")
+                    continue
+                if bal <= 0:
+                    continue
+                # Price: CoinGecko, then DeFiLlama by contract (CoinGecko
+                # drops ids intermittently — Dec 4 it lost
+                # lido-staked-ether), then the static fallback. A row
+                # is NEVER dropped for a missing price — it stays in
+                # the table with usd=None.
+                p = self.price(cg) if cg else None
+                if p is None:
+                    p = self.price_llama(chain, addr)
+                if p is None:
+                    p = STATIC_PRICES.get(symbol, (None, None))[0]
+                usd = bal * p if p else None
+                if usd is None:
+                    self.notes.append(f"price for {symbol} on {chain} n/d")
+                proto, pool = EVM_PROTOCOL.get(symbol, ("wallet", "token"))
+                self.add(wallet, chain, proto, pool, symbol, bal, usd, None)
+
+        # native ETH on each EVM chain
+        for chain, base in EVM_RPC.items():
+            try:
+                r = rpc(base, "eth_getBalance", [wallet, "latest"], timeout=30)
+                bal = int(r, 16) / 1e18
+            except Exception as e:
+                self.notes.append(f"eth_getBalance {chain} failed: {e}")
+                continue
+            if bal <= 0.001:
+                continue
+            p = self.price("ethereum") or self.price_llama("ethereum", WETH_CONTRACT)
+            self.add(wallet, chain, "wallet", "native", "ETH", bal,
+                     bal * p if p else None, None)
+
+        # Rabby discovery — best effort (rate-limited from this VM)
+        try:
+            items = get_json(RABBY_URL.format(wallet), timeout=20) or []
+        except Exception as e:
+            self.notes.append(f"Rabby token list for {wallet[:10]}… failed: {e}")
+            return
+        for t in items:
+            symbol = t.get("symbol")
+            if not symbol or symbol in SPAM:
+                continue
+            amount = t.get("amount") or 0
+            if amount <= 0:
+                continue
+            price = t.get("price")
+            if symbol == "USDT" and amount < 5:
+                continue
+            if symbol == "OP":
+                continue
+            chain = (t.get("chain") or "").lower()
+            if chain == "op":
+                chain = "optimism"
+            contract = t.get("id")
+            if not any(r["asset"] == symbol and r["chain"] == chain for r in self.rows):
+                self.add(wallet, chain, "wallet", "token", symbol, amount,
+                         (amount * price) if price else None, None)
+
+    def check_morpho(self, wallet):
+        for chain_id in MORPHO_CHAINS:
+            try:
+                r = get_json(MORPHO_GRAPHQL, {
+                    "query": ("query ($addr: String!, $chainId: Int!) { "
+                              "userByAddress(address: $addr, chainId: $chainId) { "
+                              # marketPositions { market { uniqueKey } }
+                              # 400s — uniqueKey does not exist on Market.
+                              "marketPositions { healthFactor } "
+                              "vaultPositions { vault { address symbol } "
+                              "state { shares assets assetsUsd } } } }"),
+                    "variables": {"addr": wallet, "chainId": chain_id},
+                }, timeout=20)
+            except Exception as e:
+                self.notes.append(f"Morpho GraphQL chain {chain_id} failed: {e}")
+                continue
+            u = (r.get("data") or {}).get("userByAddress") or {}
+            for v in u.get("vaultPositions") or []:
+                # GraphQL returns BigInt scalars as STRINGS.
+                st = v.get("state") or {}
+                shares = float(st.get("shares") or 0)
+                assets = float(st.get("assets") or 0)
+                if shares <= 0:
+                    continue
+                chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
+                         10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
+                usd = float(st.get("assetsUsd") or 0) or (assets / 1e6)
+                # Shares are 18-dec ERC-4626, underlying USDC is 6-dec:
+                # share price = (assets/1e6) / (shares/1e18).
+                share_price = ((assets / 1e6) / (shares / 1e18)
+                               if shares and assets else None)
+                self.add(wallet, chain, "Morpho", "vault", "exmUSDC",
+                         shares / 1e18, usd, None,
+                         ctx={"share_price": share_price,
+                              "vault": (v.get("vault") or {}).get("address")})
+            for m in u.get("marketPositions") or []:
+                hf = m.get("healthFactor")
+                self.notes.append(f"Morpho market position (borrow) on "
+                                  f"{wallet[:10]}… chain {chain_id}, "
+                                  f"healthFactor {hf} — see SKILL.md")
+
+    def check_hyperliquid(self, wallet):
+        try:
+            st = get_json(HYPERLIQUID_INFO, {"type": "clearinghouseState",
+                                             "user": wallet})
+        except Exception as e:
+            self.notes.append(f"Hyperliquid state {wallet[:10]}… failed: {e}")
+            return
+        # spot pair index: universe entry -> base token index. l2Book
+        # takes "@<pair index>" — "HYPE-SPOT" 500s (verified Dec 4).
+        pair_of_token = {}
+        try:
+            meta = get_json(HYPERLIQUID_INFO, {"type": "spotMeta"})
+            for u in meta.get("universe", []):
+                pair_of_token[u["tokens"][0]] = u["index"]
+        except Exception as e:
+            self.notes.append(f"Hyperliquid spotMeta {wallet[:10]}… failed: {e}")
+        # Spot balances live in spotClearinghouseState, NOT in
+        # clearinghouseState (Dec 4 bug: reading spotState from the
+        # perps response returned nothing and lost every spot row).
+        try:
+            spot_st = get_json(HYPERLIQUID_INFO,
+                               {"type": "spotClearinghouseState",
+                                "user": wallet})
+        except Exception as e:
+            self.notes.append(f"Hyperliquid spot state {wallet[:10]}… failed: {e}")
+            spot_st = {}
+        # spot
+        for b in (spot_st.get("balances") or []):
+            sym = b.get("coin")
+            bal = float(b.get("total") or 0)
+            if bal <= 0 or sym in SPAM:
+                continue
+            if sym == "USDC":
+                self.add(wallet, "hyperliquid", "Hyperliquid", "spot", "USDC",
+                         bal, bal, None)
+                continue
+            price = None
+            pair = pair_of_token.get(b.get("token"))
+            if pair is None:
+                self.notes.append(f"HL spot {sym}: no pair index in spotMeta")
+            else:
+                try:
+                    m = get_json(HYPERLIQUID_INFO,
+                                 {"type": "l2Book", "coin": f"@{pair}"})
+                    ask = float(m["levels"][0][0]["px"]) if m["levels"][0] else None
+                    bid = float(m["levels"][1][0]["px"]) if m["levels"][1] else None
+                    price = ((ask + bid) / 2) if ask and bid else None
+                except Exception as e:
+                    self.notes.append(f"HL l2Book @{pair} ({sym}) failed: {e}")
+            self.add(wallet, "hyperliquid", "Hyperliquid", "spot", sym, bal,
+                     bal * price if price else None, None,
+                     ctx={"hl_coin": sym, "token_id": b.get("token")})
+        # perps — margin + liquidation price. Withdrawable is cash.
+        pos = st.get("assetPositions") or []
+        wd = st.get("withdrawable")
+        if wd:
+            wd = float(wd)
+            if wd > 0:
+                self.add(wallet, "hyperliquid", "Hyperliquid", "perps",
+                         "USDC", wd, wd, None)
+        for p in pos:
+            pp = p.get("position") or {}
+            if not pp:
+                continue
+            coin = pp.get("coin")
+            margin = float(pp.get("marginUsed") or 0)
+            upl = float(pp.get("unrealizedPnl") or 0)
+            liq = pp.get("liquidationPx")
+            risk = (f"liquidation ${liq} (current ${pp.get('entryPx')})"
+                    if liq else "")
+            self.add(wallet, "hyperliquid", "Hyperliquid", "perps",
+                     f"{coin}/PERP", margin, margin + upl, None,
+                     ctx={"margin": margin}, risk=risk)
+        # HLP vault
+        try:
+            eqs = get_json(HYPERLIQUID_INFO,
+                           {"type": "userVaultEquities", "user": wallet})
+            for e in eqs:
+                vault = e.get("vaultAddress")
+                if not vault:
+                    continue
+                eq = float(e.get("equity") or 0)
+                if eq <= 0:
+                    continue
+                apr = None
+                try:
+                    vd = get_json(HYPERLIQUID_INFO,
+                                  {"type": "vaultDetails", "vaultAddress": vault})
+                    apr = float((vd.get("apr") or 0)) * 100
+                except Exception:
+                    pass
+                self.add(wallet, "hyperliquid", "Hyperliquid", "HLP",
+                         "HLP", eq, eq, apr,
+                         ctx={"vault": vault, "equity": eq})
+        except Exception as e:
+            self.notes.append(f"Hyperliquid vaults {wallet[:10]}… failed: {e}")
+
+    def check_merkl(self, wallet):
+        for chain_id in MERKL_CHAINS:
+            try:
+                # /v4/users/<addr>/rewards — the /v4/rewards?user=
+                # endpoint 400s (verified Dec 4). Returns a LIST of
+                # chain objects, each with a "rewards" array.
+                d = get_json(f"https://api.merkl.xyz/v4/users/{wallet}"
+                             f"/rewards?chainId={chain_id}",
+                             timeout=20)
+            except Exception:
+                continue
+            for ch in (d if isinstance(d, list) else []):
+                chain = ch.get("chainId")
+                chain_name = {1: "ethereum", 8453: "base", 42161: "arbitrum",
+                              10: "optimism", 137: "polygon"}.get(chain, str(chain))
+                for r in (ch.get("rewards") or []):
+                    # amount is RAW units — divide by the token's
+                    # decimals (Dec 4 bug: multiplying the raw amount
+                    # by the price printed $292 trillion of eUSD).
+                    amount = float(r.get("amount") or 0) / 10 ** int(
+                        (r.get("token") or {}).get("decimals") or 18)
+                    if amount <= 0:
+                        continue
+                    sym = r.get("token", {}).get("symbol")
+                    price = r.get("token", {}).get("price")
+                    usd = (amount * price) if price else None
+                    if usd is None:
+                        if sym == "USDC":
+                            usd = amount
+                    self.add(wallet, chain_name, "Merkl", "claimable rewards",
+                             sym, amount, usd, None)
+
+    # ---------- TON ----------
+
+    def check_ton(self, wallet):
+        try:
+            info = get_json(f"{TONAPI}/accounts/{wallet}", timeout=20)
+        except Exception as e:
+            self.notes.append(f"TonAPI account {wallet[:10]}… failed: {e}")
+            return
+        bal = float(info.get("balance") or 0) / 1e9
+        if bal > 0.01:
+            p = self.price("the-open-network") or self.price_llama(
+                "ton", "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c")
+            self.add(wallet, "ton", "wallet", "native", "TON", bal,
+                     bal * p if p else None, None)
+        try:
+            jet = get_json(f"{TONAPI}/accounts/{wallet}/jettons?limit=1000"
+                           "&currencies=usd", timeout=20)
+        except Exception as e:
+            self.notes.append(f"TonAPI jettons {wallet[:10]}… failed: {e}")
+            return
+        # Storm vaults first: LP jetton master -> (asset name, rate, APR).
+        # rate is the SLP redemption rate in nano units (USDT-SLP
+        # 1344481991 = 1.344481991 USDT per SLP). rate/apr live at the
+        # TOP level of the vault object, NOT in config (Dec 4 bug:
+        # reading them from config returned None and left every SLP
+        # unpriced).
+        storm = {}
+        try:
+            vaults = get_json(STORM_VAULTS, timeout=20)
+            if isinstance(vaults, dict):
+                vaults = vaults.get("vaults") or vaults.get("data") or []
+            for v in vaults:
+                cfg = v.get("config") or {}
+                master = cfg.get("lpJettonMaster")
+                name = (cfg.get("asset") or {}).get("name")
+                if master and name:
+                    storm[master] = (name, float(v.get("rate") or 0) / 1e9,
+                                     float((v.get("apr") or {}).get("year") or 0) or None)
+        except Exception as e:
+            self.notes.append(f"Storm vaults API failed: {e}")
+        ton_price = self.price("the-open-network") or self.price_llama(
+            "ton", "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c")
+        for j in (jet.get("balances") or []):
+            symbol = (j.get("jetton") or {}).get("symbol")
+            # The real USDT jetton on TON is symbolled "USD₮"
+            # (U+20AE) — normalize it, or it never matches the cash
+            # branch and the table shows a homoglyph name.
+            if symbol == "USD₮":
+                symbol = "USDT"
+            amount = float(j.get("balance") or 0) / 10 ** int(
+                (j.get("jetton") or {}).get("decimals") or 9)
+            if amount <= 0.001:
+                continue
+            price = (j.get("price") or {}).get("prices", {}).get("USD")
+            # Spam / poison jettons: no price (None or 0) and a scammy
+            # name (unlock / frozen / gramevent / homoglyph "USD₮"
+            # / $BLUM / TSLA), or TonAPI's own blacklist flag. The
+            # REAL USDT is whitelisted and priced, so the price check
+            # keeps it. "GRAM" alone is NOT a spam signal — the Coffee
+            # DEX LP token is "GRAM/USDT LP" and is a real position.
+            ver = (j.get("jetton") or {}).get("verification")
+            if ver == "blacklist":
+                continue
+            if (price is None or price == 0) and any(
+                    s in (symbol or "").upper()
+                    for s in ("UNLOCK", "FROZEN", "GRAMEVENT", "USD₮",
+                              "SWPG", "$BLUM", "TSLA", "UNFREEZE")):
+                continue
+            master = (j.get("jetton") or {}).get("address")
+            proto, pool, apr = "wallet", "token", None
+            if master in storm:
+                name, rate, apr = storm[master]
+                proto, pool = "Storm", f"{name}-SLP"
+                if price is None and rate:
+                    under = 1.0 if name == "USDT" else ton_price
+                    price = rate * under if under else None
+            elif symbol == "USDT-SLP":
+                proto, pool = "Storm", "USDT-SLP"
+                if price is None:
+                    rate = next((r for n, r, a in storm.values() if n == "USDT"),
+                                None)
+                    price = rate if rate else None
+            elif symbol == "TON-SLP":
+                proto, pool = "Storm", "TON-SLP"
+                if price is None and ton_price:
+                    rate = next((r for n, r, a in storm.values() if n == "TON"),
+                                None)
+                    price = rate * ton_price if rate else None
+                apr = next((a for n, r, a in storm.values() if n == "TON"),
+                           None)
+            elif symbol == "LP":
+                proto, pool = "DeDust", "LP"
+            elif symbol == "GRAM/USDT LP":
+                proto, pool = "Coffee", "LP"
+            self.add(wallet, "ton", proto, pool, symbol, amount,
+                     amount * price if price else None, apr)
+
+    # ---------- Solana ----------
+
+    def check_sol(self, wallet):
+        try:
+            bal = sol_rpc("getBalance", [wallet])
+            bal = int(bal.get("value", 0)) / 1e9
+        except Exception as e:
+            self.notes.append(f"Solana balance {wallet[:10]}… failed: {e}")
+            bal = 0
+        if bal > 0.001:
+            p = self.price("solana") or self.price_llama("solana", SOL_MINT)
+            self.add(wallet, "solana", "wallet", "native", "SOL", bal,
+                     bal * p if p else None, None)
+
+        acct_map = {}
+        for prog in (SOL_PROGRAM_SPL, SOL_PROGRAM_2022):
+            try:
+                r = sol_rpc("getTokenAccountsByOwner",
+                            [wallet, {"programId": prog},
+                             {"encoding": "jsonParsed"}])
+            except Exception as e:
+                self.notes.append(f"getTokenAccountsByOwner {prog[:12]} failed: {e}")
+                continue
+            for a in (r.get("value") or []):
+                info = a["account"]["data"]["parsed"]["info"]
+                mint = info.get("mint")
+                bal = float(info.get("tokenAmount", {}).get("uiAmount") or 0)
+                if bal <= 0:
+                    continue
+                acct_map.setdefault(mint, []).append(
+                    (a["pubkey"], bal, prog))
+        for mint, accts in acct_map.items():
+            bal = sum(b for _, b, _ in accts)
+            ata = accts[0][0]
+            if mint == USDC_MINT_SOL:
+                self.add(wallet, "solana", "wallet", "token", "USDC", bal, bal, None)
+            elif mint == JUP_MINT:
+                p = self.price_llama("solana", mint)
+                self.add(wallet, "solana", "wallet", "token", "JUP", bal,
+                         bal * p if p else None, None)
+            elif mint == JLUSDS_MINT:
+                # Priced on DeFiLlama by contract ($1.074 Dec 4) —
+                # CoinGecko has no listing (returns {}). Passing None
+                # here left the row unpriced (runs 3–4).
+                p = self.price_llama("solana", mint)
+                self.add(wallet, "solana", "wallet", "token", "jlUSDS", bal,
+                         bal * p if p else None, None, ctx={"ata": ata})
+            elif mint == FRAGSOL_MINT:
+                p = self.price("solana") or self.price_llama("solana", SOL_MINT)
+                self.add(wallet, "solana", "wallet", "token", "fragSOL", bal,
+                         bal * p if p else None, None, ctx={"ata": ata})
+            else:
+                self.notes.append(f"SOL token {mint[:8]}… balance {bal} — unknown mint")
+
+        # Solend obligations — getProgramAccounts, memcmp offset 42 = wallet.
+        # An obligation holds up to 10 deposit entries; offset 202 = first
+        # reserve (32 bytes), shares = u64 LE at reserve+32, stride 88.
+        try:
+            accts = sol_rpc("getProgramAccounts", [SOLEND_PROGRAM, {
+                "encoding": "base64",
+                "filters": [{"memcmp": {"offset": 42, "bytes": wallet}},
+                            {"dataSize": 1300}]}])
+        except Exception as e:
+            self.notes.append(f"Solend getProgramAccounts failed: {e}")
+            accts = []
+        for a in accts or []:
+            data = base64.b64decode(a["account"]["data"][0])
+            obl = a["pubkey"]
+            for i in range(10):
+                # Entry layout (verified Dec 4 against the known
+                # shares): reserve pubkey at 204+88i, cToken shares
+                # = u64 LE at 236+88i. Reading the reserve at 202
+                # (2 bytes early) returns garbage pubkeys and
+                # astronomic shares — that was the Dec 4 bug.
+                base = 204 + 88 * i
+                if base + 40 > len(data):
+                    break
+                reserve = data[base:base + 32]
+                if reserve == b"\x00" * 32:
+                    continue
+                shares = int.from_bytes(data[base + 32:base + 40], "little")
+                if shares == 0:
+                    continue
+                reserve_b58 = b58encode(reserve)
+                # The reserve's liquidity mint is bytes 42..74 of the
+                # reserve account data. getAccountInfo with
+                # encoding=jsonParsed does NOT parse Solend-owned
+                # accounts (it returns a base64 list, and indexing
+                # ["parsed"] on it fails) — read the raw bytes.
+                try:
+                    r = sol_rpc("getAccountInfo",
+                                [reserve_b58, {"encoding": "base64"}])
+                    if not r.get("value"):
+                        continue
+                    raw = base64.b64decode(r["value"]["data"][0])
+                    mint = b58encode(raw[42:74])
+                except Exception as e:
+                    self.notes.append(f"Solend reserve {reserve_b58[:10]}… failed: {e}")
+                    continue
+                if mint == USDC_MINT_SOL:
+                    rate = SOLEND_RATE_JULY
+                    usd = shares / 1e6 * rate
+                    self.add(wallet, "solana", "Solend", "lending", "cUSDC",
+                             shares / 1e6, usd, None,
+                             ctx={"obligation": obl, "rate": rate})
+                elif mint == SOL_MINT:
+                    # cSOL shares are lamports (9 decimals), NOT 1e6:
+                    # 2,577,108,348 shares = 2.577 SOL. (Dec 4 bug:
+                    # dividing by 1e6 printed $2,577 for a ~$170
+                    # position.) Price at the SOL price with the rate
+                    # floored at 1.0 — the live rate is unverified
+                    # (July-implied ~1.165 from the 3.0021 SOL deposit).
+                    sol_p = self.price("solana") or self.price_llama("solana", SOL_MINT)
+                    bal = shares / 1e9
+                    usd = bal * sol_p if sol_p else None
+                    self.add(wallet, "solana", "Solend", "lending", "cSOL",
+                             bal, usd, None,
+                             ctx={"obligation": obl, "rate": 1.0})
+                elif mint == USDS_MINT_SOL:
+                    usd = shares / 1e6
+                    self.add(wallet, "solana", "Solend", "lending", "cUSDS",
+                             shares / 1e6, usd, None,
+                             ctx={"obligation": obl, "rate": 1.0})
+                else:
+                    self.notes.append(f"Solend reserve {reserve_b58[:10]}… "
+                                      f"mint {mint[:8]}… unknown")
+
+    # ---------- invested / date / risk ----------
+
+    def invested_for(self, r):
+        """(invested_display, invested_usd_or_None, date_display).
+        One uniform rule: net underlying the wallet sent INTO the
+        protocol, from tx history. Wallet stables are cash."""
+        w, asset, proto, pool = r["wallet"], r["asset"], r["protocol"], r["pool"]
+        D = self.D
+
+        # Merkl rewards: nothing was deposited.
+        if proto == "Merkl":
+            return "$0.00 (rewards — nothing deposited)", 0.0, "— (rewards)"
+
+        # Wallet stables are cash: invested = current balance.
+        # Merkl claimable rewards are handled above ($0 invested).
+        if asset in ("USDC", "USDT", "eUSD"):
+            usd = r["usd"]
+            if usd is None:
+                return "n/d — price n/d", None, "— (cash)"
+            return f"${usd:,.2f} (wallet balance)", usd, "— (cash)"
+
+        # Perps: current margin committed, not historical principal.
+        if asset.endswith("/PERP"):
+            m = r["ctx"].get("margin")
+            if m is None:
+                return "n/d — margin unknown", None, "— (open position)"
+            return f"${m:,.2f} (current margin)", m, "— (open position)"
+
+        def txs_disp(d, unit):
+            if d["n_wd"]:
+                return f"${d['net']:,.2f} {unit} (net, {d['n_dep']} dep, {d['n_wd']} wd)"
+            return f"${d['net']:,.2f} {unit} ({d['n_dep']} dep)"
+
+        if asset == "syrupUSDC":
+            d = D.evm_net_to(w, USDC_CONTRACT, SYRUP_ROUTER, 6, "USDC")
+            return txs_disp(d, "USDC"), d["net"], d["first"] or "n/d"
+        if asset == "fUSDT":
+            d = D.evm_net_to(w, USDT_CONTRACT, FLUID_PROXY, 6, "USDT")
+            return txs_disp(d, "USDT"), d["net"], d["first"] or "n/d"
+        if asset == "sUSDe":
+            d = D.evm_net_to(w, USDE_CONTRACT, SUSDE_CONTRACT, 18, "USDe")
+            return txs_disp(d, "USDe"), d["net"], d["first"] or "n/d"
+        if asset == "stETH":
+            d = D.evm_mints(w, STETH_CONTRACT, 18, "ETH")
+            usd = None
+            if d["first"]:
+                p = D.hist_price("ethereum", WETH_CONTRACT, d["first"])
+                usd = d["net"] * p if p else None
+            disp = f"{d['net']:.4f} ETH" + (f" ≈ ${usd:,.2f}" if usd else "") \
+                + f" ({d['n_dep']} mint)"
+            return disp, usd, d["first"] or "n/d"
+        if asset == "exmUSDC":
+            return ("n/d — Base deposit history unfetchable keyless "
+                    "(Blockscout Cloudflare-blocked; publicnode needs an "
+                    "archive token)"), None, \
+                "≤ 2026-07-23 (in Jul 2026 snapshot; history unfetchable)"
+        if asset == "HLP":
+            d = D.hl_vault(w, r["ctx"].get("vault"))
+            return txs_disp(d, "USDC"), d["net"], d["first"] or "n/d"
+        if proto == "Hyperliquid" and pool == "spot" and asset in ("HYPE", "USOL", "UPUMP"):
+            d = D.hl_spot_net(w, asset)
+            if not d["n_dep"]:
+                return "n/d — no fills found for this coin", None, "n/d"
+            return f"${d['net']:,.2f} (net buy fills, {d['n_dep']} fills)", \
+                d["net"], d["first"] or "n/d"
+        if proto == "Solend":
+            obl = r["ctx"].get("obligation")
+            flows = D.sol_wallet_flows(obl, w)
+            failed = D._sol_failures.get(obl, 0)
+            mint = {"cUSDC": USDC_MINT_SOL, "cUSDS": USDS_MINT_SOL,
+                    "cSOL": "SOL"}[asset]
+            f = flows.get(mint, {"net": 0.0, "first": None, "txs": []})
+            net, first = f["net"], f["first"]
+            if not f["txs"] and failed:
+                return (f"n/d — {failed} tx fetches failed (RPC rate "
+                        "limit) — retry with --refresh-deposits"), None, "n/d"
+            partial = f" (≈, {failed} tx fetches failed — partial)" if failed else ""
+            if net < 0:
+                # Live shares exist but the txs show a net OUTFLOW —
+                # the flows do not explain the position (possible
+                # borrow / path not visible in the obligation's
+                # signatures). Flag it, do not invent a deposit.
+                return (f"${net:,.2f} (net outflow — flows do not explain "
+                        f"live shares; see notes){partial}"), net, first or "n/d"
+            if asset == "cSOL":
+                # Net is ~0 (3.00 SOL in, 3.00 out) while the cSOL
+                # shares live on — the deposit-date USD of the gross
+                # flows (~$662 in, ~$738 out) is meaningless for a
+                # ~zero net. Show the net in SOL at the CURRENT price.
+                sol_p = self.price("solana")
+                n_dep = sum(1 for _, a in f["txs"] if a > 0)
+                n_wd = sum(1 for _, a in f["txs"] if a < 0)
+                usd = net * sol_p if (sol_p and net > 0) else None
+                disp = f"{net:.4f} SOL" + (f" ≈ ${usd:,.2f}" if usd else "") \
+                    + f" (net flow: {n_dep} dep, {n_wd} wd){partial}"
+                return disp, usd, first or "n/d"
+            unit = {"cUSDC": "USDC", "cUSDS": "USDS"}[asset]
+            return (f"${net:,.2f} {unit} (net flow){partial}", net,
+                    first or "n/d")
+        if asset == "fragSOL":
+            d = D.sol_mint_flow(r["ctx"].get("ata"), w, "SOL")
+            if d.get("error"):
+                return f"n/d — {d['error']}", None, "n/d"
+            usd = D.sol_usd_at_deposit("solana", SOL_MINT, d["txs"])
+            partial = f" (≈, {d['partial']} tx fetches failed — partial)" \
+                if d.get("partial") else ""
+            disp = f"{d['net']:.4f} SOL" + (f" ≈ ${usd:,.2f}" if usd else "") \
+                + f" (net flow){partial}"
+            return disp, usd, d["first"] or "n/d"
+        if asset == "jlUSDS":
+            # Minted with USDS (Sky), not USDC — the ATA's single tx
+            # shows USDS −1,237.02 (verified Dec 4).
+            d = D.sol_mint_flow(r["ctx"].get("ata"), w, USDS_MINT_SOL)
+            if d.get("error"):
+                return f"n/d — {d['error']}", None, "n/d"
+            partial = f" (≈, {d['partial']} tx fetches failed — partial)" \
+                if d.get("partial") else ""
+            return f"${d['net']:,.2f} USDS (net flow){partial}", d["net"], \
+                d["first"] or "n/d"
+        if asset == "USDT-SLP":
+            d = D.ton_usdt_vault(w)
+            if d.get("error"):
+                return f"n/d — {d['error']}", None, "n/d"
+            return txs_disp(d, "USDT"), d["net"], d["first"] or "n/d"
+
+        # Known n/d cases, each with its specific reason.
+        nd_reasons = {
+            "TON-SLP": ("TonAPI TON-SLP history returns only 3 transfers "
+                        "netting to 0 — mints not visible; check in the Storm app"),
+            "LP": "LP deposit amounts need pool tx parsing — check in the DeDust app",
+            "GRAM/USDT LP": ("LP deposit amounts need pool tx parsing — "
+                             "check in the Coffee app"),
+            "YT USDT-SLP": "expired yield token (Sep 1, 2025); principal was locked SLP",
+            "DOFA": "dust — no deposit tx tracked",
+            "TONRAGE": "dust — no deposit tx tracked",
+            "cbETH": "received as transfer from own wallet B1 — purchase tx not in this wallet's history",
+            "MAX": "received as transfer-in, no purchase price",
+            "MORPHO": "wallet token — no deposit tx; cost basis needs trade history",
+            "PAXG": "wallet token — no deposit tx; cost basis needs trade history",
+            "OP": "wallet token — no deposit tx; cost basis needs trade history",
+            "LINEA": "wallet token — no deposit tx; cost basis needs trade history",
+            "STRK": "wallet token — no deposit tx; cost basis needs trade history",
+            "POL": "wallet token — no deposit tx; cost basis needs trade history",
+            "JUP": "wallet token — no deposit tx; cost basis needs trade history",
+            "ETH": "wallet ETH — no deposit tx; cost basis needs trade history",
+            "SOL": "wallet SOL — no deposit tx; cost basis needs trade history",
+            "TON": "wallet TON — no deposit tx; cost basis needs trade history",
+            "USDT": "wallet token — no deposit tx; cost basis needs trade history",
+            "wSOL": "wallet token — no deposit tx",
+        }
+        if asset in nd_reasons:
+            date = "n/d"
+            if asset in JULY_SNAPSHOT_ASSETS:
+                date = ("≤ 2026-07-23 (in Jul 2026 snapshot; "
+                        "deposit txs not derivable)")
+            return f"n/d — {nd_reasons[asset]}", None, date
+        return "n/d — no deposit method wired for this position", None, "n/d"
+
+    def compute_risk(self, r, state):
+        """Real risks only. Live checks from watch.py state baselines
+        + the two structural flags. Everything else: "—"."""
+        flags = []
+        asset, proto = r["asset"], r["protocol"]
+        if asset in STRUCTURAL_RISK:
+            flags.append(STRUCTURAL_RISK[asset])
+        # perp liquidation price (from the listing itself)
+        if r["risk"]:
+            flags.append(r["risk"])
+        # peg: USDC/USDT/eUSD outside $0.98–$1.02
+        if asset in ("USDC", "USDT", "eUSD") and r["balance"] and r["usd"] is not None:
+            p = r["usd"] / r["balance"]
+            if not (0.98 <= p <= 1.02):
+                flags.append(f"DEPEG: ${p:.4f}")
+        # stETH / cbETH ratio
+        if asset in ("stETH", "cbETH"):
+            eth_p = self.price("ethereum")
+            st_p = None
+            if asset == "stETH":
+                st_p = self.price("lido-staked-ether")
+            else:
+                st_p = self.price("coinbase-wrapped-staked-eth")
+            if eth_p and st_p and st_p / eth_p < 0.98:
+                flags.append(f"{asset}/ETH {st_p / eth_p:.4f} (< 0.98)")
+        # NAV moves vs yesterday (watch.py state baselines)
+        prices = state.get("prices", {})
+        if asset == "syrupUSDC" and prices.get("syrupusdc"):
+            cur = self.price("syrupusdc")
+            if cur:
+                ch = (cur / prices["syrupusdc"] - 1) * 100
+                if ch < -2:
+                    flags.append(f"NAV {ch:.1f}% vs yesterday")
+        if asset == "sUSDe" and prices.get("susde"):
+            cur = self.price("ethena-staked-usde")
+            if cur:
+                ch = (cur / prices["susde"] - 1) * 100
+                if ch < -2:
+                    flags.append(f"NAV {ch:.1f}% vs yesterday")
+        if asset == "exmUSDC":
+            sp = r["ctx"].get("share_price")
+            base = state.get("morpho_share_price")
+            if sp and base and sp / base - 1 < -0.01:
+                flags.append(f"share price {(sp / base - 1) * 100:.1f}% vs yesterday")
+        if asset == "HLP":
+            base = (state.get("hlp_baseline") or {}).get(r["ctx"].get("vault"))
+            eq = r["ctx"].get("equity")
+            if base and eq and eq / base - 1 < -0.02:
+                flags.append(f"equity {(eq / base - 1) * 100:.1f}% vs yesterday")
+        return "; ".join(flags) if flags else "—"
+
+    # ---------- finalize ----------
+
+    def finalize(self, state):
+        # APRs from DefiLlama yields (largest-TVL pool per
+        # project+symbol) — the lister itself only knows HLP (from
+        # vaultDetails) and Storm SLP (from the Storm API).
+        ymap = {}
+        for p in self.yields():
+            proj = (p.get("project") or "").lower()
+            sym = (p.get("symbol") or "").upper()
+            apy = p.get("apy")
+            if apy is None:
+                continue
+            tvl = p.get("tvlUsd") or 0
+            k = (proj, sym)
+            if k not in ymap or tvl > ymap[k][0]:
+                ymap[k] = (tvl, apy)
+        APR_MAP = {
+            "syrupUSDC": [("maple", "USDC")],
+            "sUSDe": [("ethena-usde", "SUSDE"), ("ethena", "SUSDE"),
+                      ("ethena", "USDE")],
+            "fUSDT": [("fluid-lending", "USDT")],
+            "stETH": [("lido", "STETH")],
+            "cUSDC": [("save", "USDC")],
+        }
+        # Merge duplicate rows: same wallet + chain + protocol + asset
+        # (e.g. the two cUSDC entries of one Solend obligation, the two
+        # Merkl USDC claim rows on Base).
+        merged = {}
+        for r in self.rows:
+            k = (r["wallet"], r["chain"], r["protocol"], r["asset"])
+            if k in merged:
+                m = merged[k]
+                if m["usd"] is not None and r["usd"] is not None:
+                    m["usd"] += r["usd"]
+                elif r["usd"] is not None:
+                    m["usd"] = r["usd"]
+                if m["balance"] is not None and r["balance"] is not None:
+                    m["balance"] += r["balance"]
+                if m["apr"] is None:
+                    m["apr"] = r["apr"]
+                m["ctx"].update({kk: vv for kk, vv in r["ctx"].items()
+                                if vv is not None and m["ctx"].get(kk) is None})
+                if r["risk"]:
+                    m["risk"] = (m["risk"] + "; " + r["risk"]) if m["risk"] else r["risk"]
+            else:
+                merged[k] = r
+        self.rows = list(merged.values())
+        for r in self.rows:
+            if r["apr"] is None and r["asset"] in APR_MAP:
+                for k in APR_MAP[r["asset"]]:
+                    if k in ymap:
+                        r["apr"] = ymap[k][1]
+                        break
+            inv, usd_inv, date = self.invested_for(r)
+            r["invested"] = inv
+            r["invested_usd"] = usd_inv
+            r["deposited"] = date
+            r["risk"] = self.compute_risk(r, state)
+        self.rows.sort(key=lambda x: (x["usd"] is None,
+                                      -(x["usd"] or 0)))
+
+    # ---------- print ----------
+
+    def print_table(self, labels):
+        def wl(w):
+            return labels.get(w) or (w[:6] + "…" + w[-4:])
+        print("Wallet | Asset | Protocol/app | APY | Total invested | "
+              "Current Value | Date deposited | Possible risks")
+        print("--- | --- | --- | --- | --- | --- | --- | ---")
+        for r in self.rows:
+            app = f"{r['protocol']} — {r['pool']}"
+            print(f"{wl(r['wallet'])} | {r['asset']} | {app} | "
+                  f"{fmt_apr(r['apr'])} | {r['invested']} | "
+                  f"{fmt_usd(r['usd'])} | {r['deposited']} | {r['risk']}")
+        total = sum(r["usd"] for r in self.rows if r["usd"] is not None)
+        nd = sum(1 for r in self.rows if r["usd"] is None)
+        inv_total = sum(r["invested_usd"] for r in self.rows
+                        if r["invested_usd"] is not None)
+        print(f"\nTOTAL (priced): ${total:,.2f} across {len(self.rows)} rows; "
+              f"{nd} rows n/d (unpriced)")
+        print(f"TOTAL INVESTED (USD-known rows only, mixed methods — see "
+              f"per-row notes): ${inv_total:,.2f}")
+        print(f"\nGenerated {datetime.now(timezone.utc).isoformat()[:19]}Z")
+        if self.notes:
+            print("\nNOTES:")
+            for n in self.notes:
+                print(" -", n)
+        if self.D.notes:
+            print("\nDEPOSIT NOTES:")
+            for n in self.D.notes:
+                print(" -", n)
+        print("\nGAPS (what this table cannot show):")
+        for g in GAPS:
+            print(" -", g)
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--evm", action="append", default=[], metavar="ADDR")
-    ap.add_argument("--ton", action="append", default=[], metavar="ADDR")
-    ap.add_argument("--sol", action="append", default=[], metavar="ADDR")
-    args = ap.parse_args()
-    if not (args.evm or args.ton or args.sol):
-        ap.error("pass at least one --evm, --ton or --sol address")
-    L = Lister()
-    L.load_prices()
-    L.load_yields()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evm", action="append", default=[])
+    p.add_argument("--ton", action="append", default=[])
+    p.add_argument("--sol", action="append", default=[])
+    p.add_argument("--label", action="append", default=[],
+                   help="ADDR:LABEL, e.g. 0x5c1b…:L1 (repeatable)")
+    p.add_argument("--state", default="~/.cache/position-sentry/state.json",
+                   help="watch.py state file (risk baselines)")
+    p.add_argument("--deposit-cache",
+                   default="~/.cache/position-sentry/deposits.json",
+                   help="invested-method cache (7-day TTL)")
+    p.add_argument("--refresh-deposits", action="store_true",
+                   help="ignore the deposit cache and re-read tx history")
+    args = p.parse_args()
+    labels = {}
+    for lb in args.label:
+        if ":" in lb:
+            a, l = lb.rsplit(":", 1)
+            labels[a] = l
+    state = {}
+    try:
+        with open(os.path.expanduser(args.state)) as f:
+            state = json.load(f)
+    except Exception:
+        pass
+    D = Deposits(args.deposit_cache, refresh=args.refresh_deposits)
+    L = Lister(args, D)
     for w in args.evm:
         L.check_evm(w)
+        L.check_morpho(w)
+        L.check_hyperliquid(w)
+        L.check_merkl(w)
     for w in args.ton:
         L.check_ton(w)
     for w in args.sol:
         L.check_sol(w)
-
-    print("| wallet | chain | protocol | pool | asset | balance | usd | apr% | class | risk |")
-    print("|---|---|---|---|---|---:|---:|---:|---|---|---|")
-    total = 0.0
-    nd = 0
-    for r in L.rows:
-        if r["usd"] is not None:
-            total += r["usd"]
-        else:
-            nd += 1
-        print(f"| {r['wallet'][:10]}… | {r['chain']} | {r['protocol']} | "
-              f"{r['pool']} | {r['asset']} | {fmt_bal(r['balance'])} | "
-              f"{fmt_usd(r['usd'])} | {fmt_apr(r['apr'])} | {r['class']} | "
-              f"{r['risk']} |")
-    print()
-    print(f"TOTAL (priced rows only): ${total:,.2f} across {len(L.rows)} rows; "
-          f"{nd} rows n/d (see gaps).")
-    if L.notes:
-        print()
-        print("NOTES:")
-        for n in L.notes:
-            print(f"  - {n}")
-    print()
-    print("KNOWN GAPS (unscriptable — see SKILL.md):")
-    for g in GAPS:
-        print(f"  - {g}")
-    return 0
+    L.finalize(state)
+    L.print_table(labels)
+    D.save()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
