@@ -82,19 +82,79 @@ with alerts), 1 if the price fetch fails — a failed fetch never
 touches state. A failed Morpho fetch is non-fatal (MORPHO ERROR,
 prices still stand).
 
-## Layer 2 — the news scan (cron agent, daily)
+## Layer 2 — the news scan (script surfaces, agent judges)
 
-Search the news vertical for each watched protocol plus incident
-words — `hack exploit default depeg bad debt pause freeze
-investigation withdrawal` — and judge: does this event break the
-story of a watched position?
+The news feed is not "search the web". It is these exact sources,
+in this order. `scripts/news.py` fetches all of them and prints the
+items that smell like a broken story; the agent then reads the
+matches and decides.
 
-Alert only on a concrete event affecting a watched holding: a depeg,
-a default, a hack/exploit with losses, bad debt, a withdrawal freeze
-or a pause of the function the position uses. Do NOT alert on price
-commentary, APY changes, listings, partnerships, or a protocol's
-general market news. One short alert per event, with the source and
-what it means for the position. Silent on clean days.
+### Sources (all keyless, verified by fetching 2026-12-04)
+
+1. **Google News RSS** — one search URL per protocol (primary feed):
+   `https://news.google.com/rss/search?q=<query>&hl=en-US&gl=US&ceid=US:en`
+   - Maple: `Maple Finance OR syrupUSDC`
+   - Fluid: `Fluid protocol OR fUSDT OR Fluid DEX`
+   - Morpho: `Morpho DeFi OR Morpho Labs`
+   - Ethena: `Ethena OR sUSDe`
+   - Lido: `Lido stETH OR Lido Finance`
+   - Lybra: `Lybra OR eUSD stablecoin`
+   Note: Google News RSS rate-limits bursts (429 on one feed during
+   testing) — the script tolerates single-feed failures.
+2. **CoinTelegraph RSS**: `https://cointelegraph.com/rss`
+3. **Protos RSS**: `https://protos.com/feed/` — Protos broke the Maple
+   self-lending and Resolv stories; check it first when the others
+   are quiet.
+4. **browser.search, news vertical** — for anything the RSS feeds
+   miss, and for CoinDesk coverage. Exact queries: `Maple Finance
+   syrupUSDC default`, `Fluid protocol bad debt`, `Morpho bad debt
+   exploit`, `Ethena sUSDe depeg`, `Lido stETH depeg`,
+   `Lybra eUSD depeg`. CoinDesk RSS is NOT fetchable by script (429 /
+   Vercel checkpoint) — use browser.search for it.
+5. **Protocol X accounts via social.search** (official incident posts):
+   `@maplefinance`, `@0xfluid`, `@MorphoLabs`, `@ethena_labs`,
+   `@LidoFinance`. Check these when an RSS item is vague — the
+   protocol's own post settles whether withdrawals or lending are
+   actually affected.
+
+### scripts/news.py
+
+```bash
+python3 scripts/news.py [--hours 24]
+```
+
+Fetches every feed above, keeps items from the last `--hours` hours
+(default 24), and prints the ones whose title/description contains
+an incident word: hack, exploit, default, depeg, bad debt, pause,
+freeze, investigation, withdrawal, liquidation, insolvency, breach,
+attack, vulnerability, halt, suspend, shortfall, loss. For the
+general feeds (CoinTelegraph, Protos) the item must also name a
+watched protocol. Output is one line per candidate:
+`[feed] date — title — link`. Exit 0 unless every feed failed.
+Verified 2026-12-04: with `--hours 720` it surfaced the real Fluid
+DEX pause stories (Nov 26–29) and nothing else.
+
+### Judgment — alert vs no alert
+
+The script surfaces; the agent decides. Concrete examples:
+
+ALERT (concrete event breaking a watched story):
+- "Maple borrower X defaults on $Y of syrupUSDC loans"
+- "syrupUSDC depegs / NAV falls", "Fluid takes $Xm bad debt",
+  "Fluid pauses withdrawals / lending", "sUSDe depegs",
+  "stETH/ETH breaks below 0.98", "Morpho market exploited",
+  "Ethena reserves short", "Lybra eUSD loses peg".
+
+NO ALERT (noise — read it, do not send it):
+- "Maple launches a new pool", "Fluid APY rises/falls",
+  "Ethena partners with X", "Lido TVL grows", "syrupUSDC supply up",
+  price commentary, listings, conference talk.
+- A headline that only mentions a hack *near* a protocol ("Ethena
+  drops amid hack") without the protocol itself being hit — verify
+  before alerting.
+
+One short alert per event, with the source link and what it means
+for the position. Silent on clean days.
 
 ## Known gaps (do not paper over)
 
