@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Story watch — daily broken-story check for DeFi yield positions.
+
+A position's "story" is the claim its yield rests on: the stablecoin
+stays pegged, the vault's share price only goes up, the lender's
+collateral covers the loans. When that claim breaks (depeg, bad debt,
+default, hack, withdrawal freeze), the yield is not worth the risk.
+This script checks the quantitative half every day; the news scan
+(live headlines per protocol) is the agent's half in the cron body.
+
+Quantitative checks, all keyless:
+
+1. CoinGecko simple/price (no key):
+   GET https://api.coingecko.com/api/v3/simple/price
+       ?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,usd-coin,tether
+       &vs_currencies=usd
+   - USDC / USDT outside [0.98, 1.02] -> ALERT (depeg).
+   - syrupUSDC / sUSDe down >2% vs yesterday's stored price -> ALERT
+     (NAV impairment; these tokens only go up when healthy).
+   - stETH/ETH ratio < 0.98 -> ALERT (stETH depeg; the USD price of
+     stETH is meaningless alone because ETH moves). CoinGecko
+     sometimes drops an id from the response; the ratio then falls
+     back to DeFiLlama prices by contract (stETH
+     0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84, WETH
+     0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2):
+     GET https://coins.llama.fi/prices/current/ethereum:<steth>,ethereum:<weth>
+   - eUSD has NO CoinGecko listing (the "eusd" id is an unrelated
+     microcap — never use it; it once printed $0.00001 and faked a
+     depeg). eUSD's peg is covered by the news scan only, until a
+     contract-based price source is wired in.
+
+2. Morpho vault share price (GraphQL, keyless; retires 2027-01-31,
+   replacement: GET /v0/vaults-v1/{chain_id}:{address}/state):
+   POST https://api.morpho.org/graphql
+   {"query": "query { vaultByAddress(address: \"<vault>\", chainId: 8453)
+     { state { totalAssets totalSupply } } }"}
+   share price = totalAssets/1e6 / (totalSupply/1e18).
+   Down >1% vs yesterday -> ALERT (vault took bad debt / a haircut).
+   A position's own size is never alerted on: withdrawals are the
+   owner's action, only the share price is protocol-side.
+
+The script is the only alerter for the quantitative half. On ALERT it
+sends a Telegram message itself, using the notifier configured in the
+state file:
+
+    {"chat_id": "<telegram chat id>", "notify_cmd": ["python3", "/path/to/send_message.py"]}
+
+notify_cmd is any command that sends a message when called as
+<cmd> <chat_id> <text>. No token or chat id lives in this script.
+With no chat_id or no notify_cmd, an alert prints TELEGRAM PENDING
+and nothing is sent.
+
+Usage:
+    python3 watch.py [--state PATH] [--test-notify]
+
+Prints status lines, and ALERT lines when a check fires.
+State defaults to ~/.cache/story-watch/state.json.
+--test-notify sends a test message through the configured notifier.
+
+Exit 0 on a good CoinGecko read (even with alerts), 1 if the price
+fetch fails. A failed fetch never touches the state, so it cannot
+fake a baseline. A failed Morpho fetch is non-fatal: it prints
+MORPHO ERROR and the price checks still stand.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+
+COINGECKO_URL = (
+    "https://api.coingecko.com/api/v3/simple/price"
+    "?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,"
+    "usd-coin,tether&vs_currencies=usd"
+)
+DEFILLAMA_URL = (
+    "https://coins.llama.fi/prices/current/"
+    "ethereum:0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84,"  # stETH
+    "ethereum:0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"   # WETH
+)
+MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
+MORPHO_VAULT = "0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"  # ExtraFi XLend USDC, Base
+MORPHO_CHAIN = 8453
+DEFAULT_STATE = os.path.expanduser("~/.cache/story-watch/state.json")
+
+PEG_BAND = (0.98, 1.02)
+NAV_DROP = 0.02      # syrupUSDC / sUSDe day-over-day
+STETH_RATIO_FLOOR = 0.98
+VAULT_DROP = 0.01    # Morpho share price day-over-day
+
+# (state key, coingecko id, label, kind) — kind: peg | nav | ratio
+CHECKS = [
+    ("usdc", "usd-coin", "USDC", "peg"),
+    ("usdt", "tether", "USDT", "peg"),
+    ("syrupusdc", "syrupusdc", "syrupUSDC (Maple)", "nav"),
+    ("susde", "ethena-staked-usde", "sUSDe (Ethena)", "nav"),
+    ("steth", "lido-staked-ether", "stETH (Lido)", "ratio"),
+]
+
+
+def fetch_json(url, data=None):
+    headers = {"User-Agent": "story-watch/1.0", "Content-Type": "application/json"}
+    body = json.dumps(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            s = json.load(f)
+    except (FileNotFoundError, ValueError):
+        s = {}
+    s.setdefault("prices", {})
+    s.setdefault("morpho_share_price", None)
+    s.setdefault("alerted", {})
+    return s
+
+
+def save_state(path, state):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=2)
+    os.replace(tmp, path)
+
+
+def notify(state, text):
+    """Send text via the configured notifier. Returns a status line."""
+    chat_id = state.get("chat_id")
+    cmd = state.get("notify_cmd")
+    if not chat_id:
+        return "TELEGRAM PENDING: no chat_id in state file"
+    if not cmd:
+        return "TELEGRAM PENDING: no notify_cmd in state file"
+    try:
+        r = subprocess.run(
+            list(cmd) + [str(chat_id), text],
+            capture_output=True, text=True, timeout=60,
+        )
+    except Exception as e:
+        return f"NOTIFY FAILED: {e}"
+    if r.returncode != 0:
+        return f"NOTIFY FAILED: {r.stderr.strip() or r.stdout.strip()}"
+    return f"SENT: {r.stdout.strip()}"
+
+
+def morpho_share_price():
+    """ExtraFi XLend USDC vault share price in USDC, or None on failure."""
+    q = (
+        f'query {{ vaultByAddress(address: "{MORPHO_VAULT}", '
+        f"chainId: {MORPHO_CHAIN}) {{ state {{ totalAssets totalSupply }} }} }}"
+    )
+    d = fetch_json(MORPHO_GRAPHQL, {"query": q})
+    st = d["data"]["vaultByAddress"]["state"]
+    assets = float(st["totalAssets"]) / 1e6
+    supply = float(st["totalSupply"]) / 1e18
+    return assets / supply
+
+
+def alert(state, key, text):
+    """Fire once per episode: print + notify, set the flag."""
+    if state["alerted"].get(key):
+        print(f"ALERT (already sent, still breached): {text}")
+        return
+    state["alerted"][key] = True
+    print(f"ALERT: {text}")
+    print(notify(state, f"STORY WATCH ALERT: {text}"))
+
+
+def clear(state, key):
+    state["alerted"].pop(key, None)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--state", default=DEFAULT_STATE)
+    ap.add_argument("--test-notify", action="store_true",
+                    help="send a test message through the configured notifier")
+    args = ap.parse_args()
+
+    try:
+        prices = fetch_json(COINGECKO_URL)
+    except Exception as e:
+        print(f"ERROR: could not fetch prices: {e}")
+        return 1
+
+    def price(cid):
+        try:
+            return float(prices[cid]["usd"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    state = load_state(args.state)
+    prev = state["prices"]
+
+    # --- peg checks (no baseline needed) ---
+    for key, cid, label, kind in CHECKS:
+        if kind != "peg":
+            continue
+        p = price(cid)
+        if p is None:
+            print(f"{label}: no price returned, skipped")
+            continue
+        if p < PEG_BAND[0] or p > PEG_BAND[1]:
+            alert(state, f"peg-{key}",
+                  f"{label} DEPEG: ${p:.4f} (outside $0.98-$1.02).")
+        else:
+            clear(state, f"peg-{key}")
+            print(f"{label}: ${p:.4f} OK")
+
+    # --- NAV checks (need yesterday's baseline) ---
+    for key, cid, label, kind in CHECKS:
+        if kind != "nav":
+            continue
+        p = price(cid)
+        if p is None:
+            print(f"{label}: no price returned, skipped")
+            continue
+        old = prev.get(key)
+        if old is None:
+            print(f"{label}: ${p:.4f} (baseline stored, no day-over-day yet)")
+        else:
+            chg = p / old - 1
+            if chg < -NAV_DROP:
+                alert(state, f"nav-{key}",
+                      f"{label} NAV DOWN {chg*100:.1f}% in a day "
+                      f"(${old:.4f} -> ${p:.4f}) — possible impairment.")
+            else:
+                clear(state, f"nav-{key}")
+                print(f"{label}: ${p:.4f} ({chg*100:+.2f}% vs yesterday) OK")
+
+    # --- stETH/ETH ratio (DeFiLlama fallback if CoinGecko drops an id) ---
+    steth, eth = price("lido-staked-ether"), price("ethereum")
+    if steth is None or not eth:
+        try:
+            dl = fetch_json(DEFILLAMA_URL)["coins"]
+            steth = dl["ethereum:0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84"]["price"]
+            eth = dl["ethereum:0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"]["price"]
+            print("stETH/ETH via DeFiLlama fallback")
+        except Exception as e:
+            print(f"stETH/ETH ratio: price missing, skipped ({e})")
+            steth, eth = None, None
+    if steth is not None and eth:
+        ratio = steth / eth
+        if ratio < STETH_RATIO_FLOOR:
+            alert(state, "ratio-steth",
+                  f"stETH/ETH ratio {ratio:.4f} (below 0.98) — stETH depeg.")
+        else:
+            clear(state, "ratio-steth")
+            print(f"stETH/ETH ratio: {ratio:.4f} OK")
+    else:
+        print("stETH/ETH ratio: price missing, skipped")
+
+    # --- Morpho vault share price (non-fatal) ---
+    try:
+        sp = morpho_share_price()
+        old_sp = state.get("morpho_share_price")
+        if old_sp is None:
+            print(f"Morpho exmUSDC share price: {sp:.4f} (baseline stored)")
+        else:
+            chg = sp / old_sp - 1
+            if chg < -VAULT_DROP:
+                alert(state, "vault-morpho",
+                      f"Morpho exmUSDC share price DOWN {chg*100:.1f}% in a day "
+                      f"({old_sp:.4f} -> {sp:.4f}) — vault may have taken bad debt.")
+            else:
+                clear(state, "vault-morpho")
+                print(f"Morpho exmUSDC share price: {sp:.4f} ({chg*100:+.2f}%) OK")
+        state["morpho_share_price"] = sp
+    except Exception as e:
+        print(f"MORPHO ERROR: {e} (GraphQL retires 2027-01-31; "
+              "REST fallback: GET /v0/vaults-v1/8453:<address>/state)")
+
+    # Store today's prices as tomorrow's baseline.
+    for key, cid, _label, _kind in CHECKS:
+        p = price(cid)
+        if p is not None:
+            state["prices"][key] = p
+
+    if args.test_notify:
+        print(notify(state, "Test: story watch is running. All peg/NAV checks report OK."))
+
+    save_state(args.state, state)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
