@@ -551,6 +551,13 @@ class Lister:
             self.notes.append(f"Hyperliquid perps for {wallet[:10]}… failed: {e}")
             cl = None
         if cl:
+            # free USDC sitting in the perps account (July Sheet row
+            # "Perps Withdrawable") — distinct from the perp margins
+            # above, which are committed capital.
+            wd = float(cl.get("withdrawable") or 0)
+            if wd > 0:
+                self.add(wallet, "hyperliquid", "Hyperliquid", "perps",
+                         "USDC", wd, wd, None, "(withdrawable balance)")
             for ap in cl.get("assetPositions") or []:
                 pos = (ap.get("position") or {})
                 coin = pos.get("coin")
