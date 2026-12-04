@@ -24,10 +24,15 @@ Quantitative checks, all keyless:
      0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84, WETH
      0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2):
      GET https://coins.llama.fi/prices/current/ethereum:<steth>,ethereum:<weth>
-   - eUSD has NO CoinGecko listing (the "eusd" id is an unrelated
-     microcap — never use it; it once printed $0.00001 and faked a
-     depeg). eUSD's peg is covered by the news scan only, until a
-     contract-based price source is wired in.
+   - eUSD is Reserve Protocol Electronic Dollar (CoinGecko
+     "electronic-usd"; the "eusd" id is an unrelated microcap —
+     never use it; it once printed $0.00001 and faked a depeg).
+     Its contract on Base is
+     0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4 (Merkl price $0.9984
+     as fallback) and the unified lister (scripts/positions.py)
+     reads its balance via eth_call; the news scan remains the peg
+     cover here. (Lybra eUSD is a different token — never confuse
+     them.)
 
 2. Morpho vault share price (GraphQL, keyless; retires 2027-01-31,
    replacement: GET /v0/vaults-v1/{chain_id}:{address}/state):

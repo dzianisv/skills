@@ -51,14 +51,16 @@ PROTOCOL_QUERIES = {
     "Morpho": "Morpho DeFi OR Morpho Labs",
     "Ethena": "Ethena OR sUSDe",
     "Lido": "Lido stETH OR Lido Finance",
-    "Lybra": "Lybra OR eUSD stablecoin",
+    # Reserve Protocol, not Lybra: the owner's eUSD is Reserve
+    # Electronic Dollar (Lybra eUSD is a different token, balance 0).
+    "Reserve": "Reserve Protocol OR eUSD stablecoin",
 }
 GENERAL_FEEDS = [
     ("CoinTelegraph", "https://cointelegraph.com/rss"),
     ("Protos", "https://protos.com/feed/"),
 ]
 PROTOCOL_WORDS = ["maple", "syrup", "fluid", "fusdt", "morpho", "ethena",
-                  "susde", "lido", "steth", "lybra", "eusd"]
+                  "susde", "lido", "steth", "reserve", "eusd"]
 INCIDENT_WORDS = ["hack", "exploit", "default", "depeg", "bad debt",
                   "pause", "paused", "freeze", "frozen", "investigat",
                   "withdraw", "liquidat", "insolven", "breach", "attack",
@@ -75,7 +77,7 @@ PROTOCOL_HACK_WORDS = {
     "Morpho": {"morpho"},
     "Ethena": {"ethena", "susde", "usde"},
     "Lido": {"lido", "steth", "wsteth"},
-    "Lybra": {"lybra", "eusd"},
+    "Reserve": {"reserve", "eusd"},
 }
 
 

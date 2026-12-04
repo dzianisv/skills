@@ -27,7 +27,7 @@ Two layers, both daily:
 | Morpho exmUSDC vault (Base) | Vault share price only rises; underlying markets liquidate cleanly | Share price drop (bad debt), market failure |
 | Ethena sUSDe | sUSDe tracks $1 + yield | Depeg, reserve shortfall |
 | Lido stETH | stETH tracks ETH 1:1 | stETH/ETH ratio < 0.98 |
-| Lybra eUSD | eUSD tracks $1 | Depeg |
+| Reserve eUSD (Electronic Dollar) | eUSD tracks $1 | Depeg |
 | Hyperliquid HLP vault | Vault equity only rises when market-making and liquidations are profitable | Equity down >2% in a day (vault took losses) |
 | USDC / USDT | Pegged to $1 | Outside $0.98–$1.02 |
 
@@ -51,8 +51,16 @@ never hardcoded in the skill.
 CoinGecko, keyless:
 
 ```
-GET https://api.coingecko.com/api/v3/simple/price?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,usd-coin,tether,eusd,lybra-finance-eusd,e-usd&vs_currencies=usd
+GET https://api.coingecko.com/api/v3/simple/price?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,usd-coin,tether&vs_currencies=usd
 ```
+
+eUSD has a CoinGecko listing — Reserve Protocol Electronic Dollar
+is `electronic-usd` (the "eusd" id is an unrelated microcap — never
+use it; it once printed $0.00001 and faked a depeg). eUSD's contract
+on Base is `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`, 18 decimals,
+and the unified lister reads its balance via eth_call on Base (see
+"Unified listing") and prices it via CoinGecko `electronic-usd`
+(Merkl $0.9984 as fallback).
 
 Morpho vault share price, keyless GraphQL (retires 2027-01-31;
 replacement: `GET https://api.morpho.org/v0/vaults-v1/{chain_id}:{address}/state`):
@@ -86,7 +94,8 @@ POST https://api.hyperliquid.xyz/info
   (vault took losses; HLP is the counterparty to liquidations and
   market-making). HLP **APR is PRINTED, never alerted** — it moves
   with market conditions, it is not a break. Example, verified
-  2026-12-04: HLP vault, equity $5,489.28, APR 12.28%.
+  2026-12-04: HLP vault APR 12.28% (equity is the owner's — never
+  print it in the skill).
 - Morpho market utilization **>90%** is PRINTED, never alerted
   (threshold reused from DefiAlerts; two markets sit above 0.90
   today — high utilization is normal in a busy lending market, it
@@ -121,44 +130,176 @@ GraphQL). Addresses come from the command line only and are never
 stored. Use it when a new wallet appears and the owner wants to
 know whether it holds a watched vault.
 
-## Live position checks — TON and Solana (scripts/positions.py)
+## Unified listing (scripts/positions.py)
 
-How the non-EVM wallets are checked live. Verified 2026-12-04:
-every July snapshot balance matched to the token on TON, and
-SOL/JUP/USDC/jlUSDS matched to the token on Solana.
+The common listing logic: one script, every wallet, every chain —
+positions, pools, what is inside each, how much yield it gives, and
+what risks each carries. Output is one table:
 
-```bash
-python3 scripts/positions.py --ton <addr> [--ton ...] --sol <addr> [--sol ...]
+```
+wallet | chain | protocol | pool | asset | balance | usd | apr% | class | risk
 ```
 
-- **TON — TonAPI v2, keyless, no key:**
-  `GET https://tonapi.io/v2/accounts/{address}` → balance in nanoTON
-  (1 TON = 1e9). `GET https://tonapi.io/v2/accounts/{address}/jettons`
-  → jetton balances with symbol, raw balance, decimals and
-  `verification` (whitelist / blacklist / none). Blacklist jettons
-  are scam dust (FROZEN GRAM, GRAM Unlock, $BLUM, TSLA) — listed as
-  ignored, never valued. TON price: CoinGecko `the-open-network`.
-  LP jettons (USDT-SLP, TON-SLP, DeDust LP, Coffee LP) print their
-  balance only — their USD value needs a pool quote (Storm / DeDust /
-  Coffee), DeBank is the cross-check.
-- **Solana — public RPC, keyless, no key:**
-  `POST https://api.mainnet-beta.solana.com`
-  `{"method": "getBalance", "params": ["<address>"]}` → lamports
-  (1 SOL = 1e9).
-  `{"method": "getTokenAccountsByOwner", "params": ["<address>",
-  {"programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"},
-  {"encoding": "jsonParsed"}]}` → SPL token accounts: mint +
-  uiAmount. SOL price: CoinGecko `solana`. Known mints resolve to
-  symbols in the script (JUP, USDC, jlUSDS, wSOL); unknown mints
-  print raw so the agent can look them up.
-- **What it cannot see:** Save (Solend) deposits are NOT in token
-  accounts — the USDC sits in the program, visible only via the
-  obligation account. The Sheet's obligation id is truncated
-  (97TxAXVm...) — resolve the full address before scripting this.
-  fragSOL (July: 39.807133) was not in the Dec 4 token accounts;
-  the 0-balance accounts suggest it was sold — confirm via DeBank.
-  Jupiter price API returned nothing from this VM on Dec 4, so SPL
-  USD values print n/d here; use CoinGecko per-token or DeBank.
+```bash
+python3 scripts/positions.py --evm <addr> [--evm ...] \
+                             --ton <addr> [--ton ...] \
+                             --sol <addr> [--sol ...]
+```
+
+Addresses come from the command line only and are never hardcoded.
+No balances or USD values are ever written into this skill.
+
+### Exact API calls per chain (all keyless, stdlib only)
+
+**EVM — registry + discovery.** Publicnode RPCs
+(`ethereum.publicnode.com`, `base.publicnode.com`,
+`optimism.publicnode.com` — eth_call balanceOf WORKS from this VM,
+verified Dec 4; the earlier "public RPCs time out" finding was
+method/endpoint-specific, not absolute). `eth_call` balanceOf over
+the verified contract registry in the script (USDC/USDT/WETH/stETH/
+sUSDe/syrupUSDC/fUSDT/MORPHO/cbETH on Ethereum; USDC/eUSD/sUSDe/
+syrupUSDC/MORPHO/cbETH on Base; OP on Optimism) plus native
+`eth_getBalance` per chain (kept only if > $1). Verified contract
+addresses, Dec 4: eUSD Base
+`0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4` (18 dec, Merkl price
+$0.9984); fUSDT Ethereum
+`0x5c20b550819128074fd538edf79791733ccedd18` (6 dec — resolved from
+the wallet's own Blockscout token transfers, Dec 4).
+**Rabby** `GET https://api.rabby.io/v1/user/token_list?id=<wallet>&is_all=true`
+is the discovery layer for anything the registry misses — best
+effort: Rabby returns `[]` or 429s from this VM (verified Dec 4),
+so it currently contributes nothing and the registry carries the
+load (majors + known dust: LINEA/STRK/PAXG/POL on Ethereum, cbBTC
+on Base). A failure is non-fatal.
+**Morpho** `POST https://api.morpho.org/graphql`
+`userByAddress(address, chainId)` on chains 1, 8453, 42161, 10, 137
+→ vaultPositions (shares, assets, assetsUsd) + marketPositions
+(borrows, healthFactor). GraphQL retires 2027-01-31.
+**Hyperliquid** `POST https://api.hyperliquid.xyz/info`:
+`spotClearinghouseState` (spot balances), `clearinghouseState`
+(perps: szi, marginUsed, unrealizedPnl, liquidationPx),
+`userVaultEquities` + `vaultDetails` (HLP equity + APR).
+**Merkl** `GET https://api.merkl.xyz/v4/users/<addr>/rewards?chainId=<id>`
+— returns a LIST of chain objects (not a dict); claimable rewards.
+
+**TON — TonAPI v2, keyless.** `GET https://tonapi.io/v2/accounts/{address}`
+→ balance in nanoTON. `GET .../jettons` → jetton balances with
+symbol, raw balance, decimals, `verification`. **Storm vaults**
+`GET https://api5.storm.tg/api/vaults` → per vault `rate` (÷1e9),
+`apr.year`, `config.asset.name`, `config.lpJettonMaster` — matched
+by LP jetton master to price USDT-SLP (rate × $1) and TON-SLP
+(rate × TON price). TON price: CoinGecko `the-open-network`.
+
+**Solana — public RPC, keyless.** `getBalance` → lamports.
+`getTokenAccountsByOwner` on **BOTH token programs** — SPL
+`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` AND Token-2022
+`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`. Querying only SPL
+once hid fragSOL (39.807133, Token-2022 account) and faked a "sold"
+claim — never query one program alone. SPL prices: DefiLlama coins
+`https://coins.llama.fi/prices/current/solana:<mint>` (Jupiter price
+API returns nothing from this VM). **Solend obligations (Save):**
+`getProgramAccounts` on `So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo`
+with memcmp offset 42 = wallet. An obligation holds up to 10
+deposit entries, stride 88 bytes from the first reserve at offset
+204 (amount = u64 LE at reserve+32) — the July Sheet and the Dec 4
+stablecoin audit both read only entry 0 and missed the rest (a
+second USDC deposit, a SOL deposit, a second obligation in USDS,
+and SOL.2's USDC deposit). Each entry's reserve is identified by
+its liquidity mint (bytes 42..74 of the reserve account): USDC
+`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, SOL
+`So11111111111111111111111111111111111111112`, USDS
+`USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA`. USDC entries price
+at the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
+entries at rate 1.0 (floor, unverified). Full obligation address,
+verified Dec 4: `97TxAXVmzizjLpHMAoiP6A5UMf76qRiv1dBqozJ9gU4k`.
+
+### Cleanup rules (from defi-accountant)
+
+Drop zero-balance positions. SOL token balance > 0, native SOL >
+0.001, TON jettons > 0.001, Solend shares == 0 skipped, blacklist /
+spam tokens ignored (e.g. FROZEN GRAM, GRAM Unlock, $BLUM, TSLA on
+TON; the homoglyph "ՍꓢⅮТ" poison token and dust "1"/"FAM"/"PAP"/
+"PORT" on EVM). EVM native balance kept only if > $1.
+
+### Yield column
+
+Current APR only where a protocol exposes it keyless; never invent
+a rate — unknown prints n/d with the source:
+- HLP: `vaultDetails` apr (fraction → %; verified 12.28–12.30% Dec 4).
+- Maple syrupUSDC, sUSDe, Fluid fUSDT, stETH, Save USDC: DefiLlama
+  yields `https://yields.llama.fi/pools`, largest-TVL pool per
+  (project, symbol) — maple USDC 5.30%, ethena-usde SUSDE 5.09%,
+  fluid-lending USDT 4.84%, lido STETH 4.39%, save USDC 4.48%
+  (Dec 4).
+- Storm SLP: the Storm vaults API `apr.year` (USDT-SLP 3.89%,
+  TON-SLP 8.76%, Dec 4).
+- Morpho vault APY: n/d (GraphQL `netApy` returns 0, REST has no
+  APY field — verified Dec 4).
+- Wallet USDC/USDT, perps, LP tokens, dust: n/d.
+
+### Risk column and classification (stablecoin keep-list)
+
+The risk column wires each row to the watchlist check that covers
+it — it does not duplicate alert logic. Classes follow the owner's
+stablecoin keep-list (Dec 4, 2026 voice): KEEP = USDC, USDT, eUSD
+only. SYNTHETIC = any stablecoin-pegged receipt/yield token that is
+not one of those (syrupUSDC, sUSDe, fUSDT, jUSDC, HLP shares,
+jlUSDS, exmUSDC, USDR, cUSDC, cUSDS). OTHER = everything else (not a
+stablecoin — out of keep-list scope). His definition of synthetic:
+"a stablecoin based on trading/hedging" — by that definition only
+sUSDe is a true synthetic; the receipt tokens (syrupUSDC, fUSDT,
+cUSDC, jUSDC, exmUSDC) are NOT hedge synthetics, but they are still
+on the close list (Dec 4 stablecoin audit:
+`~/workspace/goals/broken-story-watch-for-defi-positions/hidden_files/1inch-stablecoin-audit.md`
+— the audit lists the close total; the owner may carve
+receipt tokens out on review). The class marks the close list; the
+risk text marks which ones are true hedge synthetics.
+**eUSD identity, on every eUSD row:** the owner's eUSD is Reserve
+Protocol "Electronic Dollar" (Base
+`0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`) — a basket of
+yield-bearing USDC/USDT derivatives (~65% USDC / 25% USDT / 10%
+PYUSD). His belief (USDC+USDT inside) is CORRECT (verified Dec 4 by
+the audit subagent via Base RPC + Reserve docs). Lybra eUSD is a
+DIFFERENT token (his balance 0) — never call his eUSD Lybra, and
+never cite Lybra docs for it. Watch: the new basket carries 50%
+Morpho exposure (Gauntlet vaults).
+
+### Trade history (1inch)
+
+The owner's BTC/ETH buys go through his own wallets via 1inch, and
+1inch transaction history is the source for verifying his trades.
+The 1inch API (`api.1inch.dev`) is key-gated AND returns
+HTML/Cloudflare from this VM — it cannot be the source here. Use
+**Blockscout `tokentx` per chain** (keyless, verified Dec 4):
+`https://<chain>.blockscout.com/api?module=account&action=tokentx&address=<wallet>&page=1&offset=100`
+— it also resolves unknown receipt-token contracts (fUSDT was found
+this way). 1inch tokens list works but has no fUSDT.
+
+### Known gaps of the lister (do not paper over)
+
+- AsterDEX — in-app only, account privacy blocks keyless reads.
+- Lighter — API returns empty; perps in-app only.
+- jUSDC (Veranta junior tranche) — contract unresolved; DeBank only.
+- Uniswap V3 NFT position #451323 — needs NPM reads; manual.
+- Polygon POL staking + USDR — contracts unresolved; manual.
+- DeDust / Coffee LP — price n/d (pool lookup ambiguous from the
+  pools list).
+- fragSOL — priced at SOL price (proxy; not on DefiLlama;
+  July-implied 1.124× SOL, unverified).
+- fUSDT USD — n/d (Fluid exchange rate has no keyless source; the
+  Aug 19 redeem was 1.2015 USDT/fUSDT, stale).
+- Solend exchange rates — USDC July-implied 1.302 (floor, rate only
+  rises); SOL/USDS entries priced at rate 1.0 (floor, unverified);
+  live rates not derivable from the reserve account with known
+  offsets (Solend API has no exchange-rate field; defi-accountant's
+  1.287 is older still). An obligation holds up to 10 deposit
+  entries — read them all, not just entry 0.
+- CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts
+  not in registry; Rabby returns [] from this VM.
+- DeBank is EVM-only (Solana/TON addresses rejected as "incorrect
+  address" — verified Dec 4). Never use DeBank for SOL/TON. DeBank
+  also misprices receipt tokens (sUSDe $1.00 vs $1.26 live,
+  syrupUSDC $1.00 vs $1.19 live) — never use DeBank for NAVs.
 
 ## Layer 2 — the news scan (script surfaces, agent judges)
 
@@ -176,7 +317,7 @@ matches and decides.
    - Morpho: `Morpho DeFi OR Morpho Labs`
    - Ethena: `Ethena OR sUSDe`
    - Lido: `Lido stETH OR Lido Finance`
-   - Lybra: `Lybra OR eUSD stablecoin`
+   - Reserve: `Reserve Protocol OR eUSD stablecoin`
    Note: Google News RSS rate-limits bursts (429 on one feed during
    testing) — the script tolerates single-feed failures.
 2. **CoinTelegraph RSS**: `https://cointelegraph.com/rss`
@@ -185,7 +326,7 @@ matches and decides.
    are quiet.
 4. **DeFiLlama hacks feed**: `https://api.llama.fi/hacks` — every
    recorded DeFi hack, matched by whole word against Maple / Fluid /
-   Morpho / Ethena / Lido / Lybra (see `scripts/news.py`). Hack-only:
+   Morpho / Ethena / Lido / Reserve (see `scripts/news.py`). Hack-only:
    it never catches defaults, self-lending, depegs or withdrawal
    freezes. No per-hack URL in the feed, items link to
    https://defillama.com/hacks.
@@ -193,7 +334,7 @@ matches and decides.
    miss, and for CoinDesk coverage. Exact queries: `Maple Finance
    syrupUSDC default`, `Fluid protocol bad debt`, `Morpho bad debt
    exploit`, `Ethena sUSDe depeg`, `Lido stETH depeg`,
-   `Lybra eUSD depeg`. CoinDesk RSS is NOT fetchable by script (429 /
+   `Reserve eUSD depeg`. CoinDesk RSS is NOT fetchable by script (429 /
    Vercel checkpoint) — use browser.search for it.
 6. **Protocol X accounts via social.search** (official incident posts):
    `@maplefinance`, `@0xfluid`, `@MorphoLabs`, `@ethena_labs`,
@@ -233,7 +374,7 @@ ALERT (concrete event breaking a watched story):
 - "syrupUSDC depegs / NAV falls", "Fluid takes $Xm bad debt",
   "Fluid pauses withdrawals / lending", "sUSDe depegs",
   "stETH/ETH breaks below 0.98", "Morpho market exploited",
-  "Ethena reserves short", "Lybra eUSD loses peg".
+  "Ethena reserves short", "Reserve eUSD loses peg".
 
 NO ALERT (noise — read it, do not send it):
 - "Maple launches a new pool", "Fluid APY rises/falls",
@@ -309,35 +450,40 @@ Run these only on the stated trigger, not daily:
 3. **Aave / Uniswap v3 positions** (if the owner ever holds them).
    Trigger: a new position appears. Where: DeBank profile per
    wallet. Why manual: needs RPC contract reads; no keyless script.
-4. **eUSD peg.** Trigger: any Lybra news, or monthly. Where: Lybra
-   app; there is no CoinGecko listing and no known Uniswap pool,
-   and the eUSD contract address is still unresolved — resolve it
-   before any contract-based check. The news scan is the primary
-   cover until then.
+4. **eUSD peg.** Trigger: any Reserve news, or monthly. Where:
+   Reserve app / CoinGecko `electronic-usd`; the contract is Base
+   `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`, Merkl price $0.9984
+   (Dec 4) as fallback — and the unified lister reads the balance
+   via eth_call. (Not Lybra: Lybra eUSD is a different token.)
+   The news scan remains the primary cover for a peg break.
 
 ## Known gaps (do not paper over)
 
 - DeBank misprices receipt tokens (sUSDe at $1.00 vs $1.26 live,
   syrupUSDC at $1.00 vs $1.19 live) — never use DeBank for NAVs.
-- eUSD has no CoinGecko listing (the "eusd" id is an unrelated
-  microcap — never use it; it once printed $0.00001 and faked a
-  depeg). The script does not check eUSD's peg; the news scan covers
-  it until a contract-based price source is wired in. Its contract
-  address is still unresolved.
+  DeBank is also EVM-only (Solana/TON addresses rejected as
+  "incorrect address" — verified Dec 4).
+- eUSD: Reserve Protocol Electronic Dollar IS CoinGecko
+  `electronic-usd` (the "eusd" id is an unrelated microcap — never
+  use it; it once printed $0.00001 and faked a depeg). Lybra eUSD is
+  a different token; the owner's eUSD is Reserve, basket ~65% USDC /
+  25% USDT / 10% PYUSD, belief CORRECT.
 - The pool-price cross-check (DefiAlerts' oracle-vs-pool pattern)
-  is NOT scripted: public ETH RPCs are unreachable from this VM.
-  See Manual checks #1.
+  is NOT scripted: it needs web3/viem + a depth gate, not just an
+  RPC. (Correction Dec 4: publicnode eth_call DOES work from this
+  VM — the earlier "public RPCs time out" finding was
+  method/endpoint-specific. The pattern is still unscripted because
+  of the tooling, not the RPC.)
 - DeFiLlama prices must never be used as an independent market price
-  (redemption-rate-derived — see Reused from DefiAlerts).
+  (redemption-rate-derived — see Reused from DefiAlerts). Exception:
+  valuing a receipt token's own USD (jlUSDS, sUSDe) from its
+  redemption rate is correct — the rate IS the value; it is only
+  forbidden as the market side of a divergence check.
 - Morpho GraphQL retires 2027-01-31 — move the vault check to the
   REST `/state` endpoint before then.
 - News judgment is the agent's; the script cannot catch a story that
   breaks without moving a price yet.
-- TON / Solana (scripts/positions.py): Save (Solend) deposits are
-  invisible to token-account reads — the obligation id in the Sheet
-  is truncated (97TxAXVm...), resolve the full address before
-  scripting it. fragSOL (July: 39.807133) was not in the Dec 4 token
-  accounts — the 0-balance accounts suggest it was sold, DeBank
-  cross-check pending. Jupiter price API returned nothing from this
-  VM (Dec 4), so SPL USD values print n/d. LP token USD values
-  (USDT-SLP, TON-SLP, DeDust LP, Coffee LP) need pool quotes.
+- Lister gaps (positions, pools, yield, risks): see "Unified
+  listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT,
+  Polygon staking, DeDust/Coffee LP price, Solend live exchange
+  rate, fUSDT USD, Morpho APY.
