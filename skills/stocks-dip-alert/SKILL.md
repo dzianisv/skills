@@ -84,10 +84,10 @@ Every run, for VOO and QQQ, report forward P/E (FPE) and PEG = FPE ÷ forward EP
 ## Buy trigger checklist: all three layers, not one (Nov 11, 2026)
 
 A BUY recommendation needs all three layers. Cheap on PEG alone, with momentum still down, is WAIT, not BUY.
-1. **Fundamentals:** PEG <1 on GAAP, forward P/E cheap vs history, earnings / guidance still holding, 2-minute story tellable.
-2. **Level: buy at the dip level, not after the turn:** the price reached the dip level named in the entry (drawdown tranche for an index, straddle low / put wall / recent low for a stock). Do NOT wait for momentum to turn up or for the price to cross above its 50-day. The level sits below the 50-day by design, so waiting for the turn means buying after the dip is gone (Nov 18, 2026, user). Momentum (Rising / Falling, MACD) stays in the table as information; it never blocks a dip buy. (The momentum-turn indicators, histogram rising, MACD crossing above zero, ADX >25, relative strength vs S&P turning positive, up-move on rising volume, describe a turn after it happens; they are not a condition for the buy.)
+1. **Fundamentals:** PEG <1 on clean earnings (paper gains stripped before either input), forward P/E cheap vs history, earnings / guidance still holding, 2-minute story tellable.
+2. **Level: buy at the dip level, not after the price crosses its 50-day:** the price reached the dip level named in the entry (drawdown tranche for an index, straddle low / put wall / recent low for a stock). Do NOT wait for the price to cross above its 50-day — the level sits below the 50-day by design, so waiting for the price above the 50-day means buying after the dip is gone (Nov 18, 2026, user). But the momentum turn IS required (canonical BUY recipe, Dec 1, 2026): the turn is momentum rising (histogram rising, MACD crossing above zero, relative strength vs S&P turning positive, up-move on rising volume) while the price is still below the 50-day — the turn is the condition, the price above the 50-day is not.
 3. **Confirmation:** whales buying calls for a recovery (not puts), filings with no exit (or adding), no corroborated insider warning, no new earnings break / guidance cut.
-- One line: cheap at the level + earnings hold + price at the dip level + clean filings = BUY. Cheap on PEG alone, price not at a dip level, momentum down = WAIT.
+- One line: cheap at the level + earnings hold + price at the dip level + momentum turned + clean filings = BUY. Cheap on PEG alone, price not at a dip level, momentum down = WAIT.
 
 ## STRONG BUY: insider buying + options floor confirm the dip level (Nov 18, 2026, user: use insider trades + options to make a signal for a good entry)
 
