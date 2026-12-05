@@ -9,6 +9,8 @@ description: Alert when VOO or QQQ enters a falling knife (a dip, but don't buy)
 
 <goal>Alert in chat only when a ticker ENTERS a falling knife (don't buy the dip), when the knife ends and interest returns (knife-buy), or when it reclaims the 30-week MA outside a knife. Silent every other day.</goal>
 
+The daily job (voo-qqq-uptrend-buy-alert) also runs the dip check after this one — see stocks-dip-alert. One job, one alert; the separate dip job was removed Dec 5, 2026.
+
 Short published backtest (numbers, charts, data sources, where every threshold comes from): `workspace/goals/smart-money-lynch-watchlist/files/knife-buy-backtest.md`.
 
 ## The rule (backtested Dec 4, 2026)
