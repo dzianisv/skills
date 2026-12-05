@@ -50,15 +50,29 @@ once hid fragSOL and faked a "sold" claim); Solend obligations via
 getProgramAccounts (memcmp offset 42 = wallet). An obligation holds
 up to 10 deposit entries, stride 88 bytes from the first reserve at
 offset 204 (amount = u64 LE at reserve+32) — the July Sheet and the
-Dec 4 audit both read only entry 0 and missed the rest (a second
-USDC deposit, a SOL deposit, a second USDC obligation and a USDS
-obligation). Each entry's reserve is identified by its liquidity
-mint (bytes 42..74 of the reserve account): USDC
+Dec 4 audit both read only entry 0 and missed the rest (a SOL
+deposit, a second USDC obligation and a USDS obligation). Each
+entry's reserve is identified by its liquidity mint (bytes 42..74
+of the reserve account): USDC
 EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v, SOL
 So11111111111111111111111111111111111111112, USDS
 USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA. USDC entries price at
 the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
 entries at rate 1.0 (floor, unverified).
+LIVE SHARES RULE (Dec 5 fix): the obligation's depositedAmount
+field is UNTRUSTED — never use it as the live balance. Live
+shares come from the obligation's own tx history (cToken minted
+minus cToken burned per reserve, attributed via the Solend
+deposit/withdraw instructions). Dec 5, 2026 the field was proven
+stale: a Sep 25, 2025 router-mediated withdrawal duplicated one
+USDC entry (phantom 19,883,960,604 shares) and u64::MAX
+withdrawals left stale entries for positions fully withdrawn Sep
+10-14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL
+$165.30) — the Dec 4 lister overstated Solend live by ~$29,414.
+Any mismatch between depositedAmount and tx history prints as a
+warning; if the tx history cannot be fetched, the row is unpriced
+and the note says exactly what is unverified — never silently
+fall back to depositedAmount.
 Invested: net underlying flow from the obligation's (or token
 account's) txs — getSignaturesForAddress + getTransaction, per-mint
 balance deltas for wallet-owned accounts.
@@ -244,7 +258,7 @@ GAPS = [
     "Morpho exmUSDC invested — n/d (Base deposit history unfetchable keyless: Base Blockscout Cloudflare-blocked from this VM; Base publicnode needs an archive token)",
     "TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3 transfers netting to 0 — mints not visible; check in the Storm app)",
     "Solend exchange rates — USDC July-implied 1.302 (floor, rate only rises); SOL/USDS entries priced at rate 1.0 (floor, unverified); cSOL shares are lamports (÷1e9, not 1e6); live rates not derivable from the reserve account with known offsets",
-    "Solend invested vs current value gap (Dec 4): net USDC sent into the main obligation is $16,020.37, but the live cUSDC entries total ~$42,555 at the 1.302 rate — the obligation's 9 txs do not explain the full position; possible earlier deposit via a path not visible in the obligation's signatures. Flagged, not papered over.",
+    "Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.",
     "DeBank is EVM-only (never for SOL/TON); Jupiter price API empty from this VM",
     "1inch API is key-gated + HTML-blocked from this VM; trade history via Blockscout tokentx per chain",
 ]
@@ -338,6 +352,18 @@ def b58encode(b):
     return "1" * (len(b) - len(b.lstrip(b"\x00"))) + s
 
 
+def b58decode(s):
+    """Base58 decode to bytes (stdlib only). Solana instruction
+    `data` is base58, not base64 — decoding it as base64 silently
+    produces garbage instruction enums."""
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    n = 0
+    for c in s:
+        n = n * 58 + alphabet.index(c)
+    b = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    return b"\x00" * (len(s) - len(s.lstrip("1"))) + b
+
+
 def iso_date(ts):
     return datetime.fromtimestamp(ts, timezone.utc).date().isoformat()
 
@@ -367,6 +393,7 @@ class Deposits:
         self._hl = {}
         self._sol_flows = {}  # obligation/ATA addr -> {mint: {...}}
         self._sol_failures = {}  # addr -> count of tx fetches that failed
+        self._sol_txs = {}  # addr -> (txs_by_sig, failed, n_sigs, truncated, sig_error)
 
     def save(self):
         try:
@@ -537,6 +564,53 @@ class Deposits:
 
     # ---------------- Solana ----------------
 
+    def _sol_obligation_txs(self, addr):
+        """All txs touching `addr` (a Solend obligation or a
+        receipt-token account), fetched once per run and shared by
+        the invested and live-share derivations. Returns
+        (txs_by_sig, failed, n_sigs, truncated, sig_error).
+        Signatures are paginated (limit 1000, `before` cursor);
+        truncated is True only if the page cap (20 pages) is hit.
+        A failed signature fetch returns sig_error and an empty
+        dict — callers must say so, never pretend the history is
+        complete."""
+        if addr in self._sol_txs:
+            return self._sol_txs[addr]
+        txs, failed, n_sigs, truncated, sig_error = {}, 0, 0, False, None
+        try:
+            sigs = []
+            before = None
+            for _ in range(20):
+                params = [addr, {"limit": 1000}]
+                if before:
+                    params[1]["before"] = before
+                page = sol_rpc("getSignaturesForAddress", params) or []
+                sigs.extend(s["signature"] for s in page)
+                if len(page) < 1000:
+                    break
+                before = page[-1]["signature"]
+            else:
+                truncated = True
+        except Exception as e:
+            sig_error = e
+            sigs = []
+        n_sigs = len(sigs)
+        for s in sigs:
+            try:
+                tx = sol_rpc("getTransaction",
+                             [s, {"encoding": "jsonParsed",
+                                  "maxSupportedTransactionVersion": 0}],
+                             timeout=30)
+            except Exception:
+                failed += 1
+                continue
+            time.sleep(0.25)  # stay under the public RPC rate limit
+            if tx:
+                txs[s] = tx
+        out = (txs, failed, n_sigs, truncated, sig_error)
+        self._sol_txs[addr] = out
+        return out
+
     def sol_wallet_flows(self, addr, wallet):
         """Net underlying sent in, from the txs touching `addr`
         (a Solend obligation or a receipt-token account). Per mint:
@@ -547,24 +621,10 @@ class Deposits:
         if addr in self._sol_flows:
             return self._sol_flows[addr]
         flows = {}
-        failed = 0
-        try:
-            sigs = sol_rpc("getSignaturesForAddress", [addr, {"limit": 1000}]) or []
-        except Exception as e:
-            self.notes.append(f"Solana signatures {addr[:10]}… failed: {e}")
-            sigs = []
-        for s in sigs:
-            try:
-                tx = sol_rpc("getTransaction",
-                             [s["signature"],
-                              {"encoding": "jsonParsed",
-                               "maxSupportedTransactionVersion": 0}], timeout=30)
-            except Exception:
-                failed += 1
-                continue
-            time.sleep(0.25)  # stay under the public RPC rate limit
-            if not tx:
-                continue
+        txs, failed, _n, _trunc, sig_error = self._sol_obligation_txs(addr)
+        if sig_error is not None:
+            self.notes.append(f"Solana signatures {addr[:10]}… failed: {sig_error}")
+        for s, tx in txs.items():
             meta = tx.get("meta") or {}
             dt = iso_date(tx["blockTime"]) if tx.get("blockTime") else None
             keys = tx["transaction"]["message"]["accountKeys"]
@@ -592,9 +652,107 @@ class Deposits:
         self._sol_failures[addr] = failed
         if failed:
             self.notes.append(f"Solana tx fetches for {addr[:10]}… "
-                              f"failed: {failed} of {len(sigs)} — "
+                              f"failed: {failed} of {n_sigs} — "
                               f"invested from this account is partial or n/d")
         return flows
+
+    def solend_tx_shares(self, obl):
+        """Live cToken shares per reserve for a Solend obligation,
+        derived from the obligation's own tx history — NEVER from
+        depositedAmount. For each tx: the cToken mint is the
+        non-underlying mint whose total balance across all accounts
+        changed (underlying mints net to zero — they only move
+        between accounts — while mints/burns do not); it is
+        attributed to a reserve via the Solend deposit/withdraw
+        instruction in the same tx (enum in this program version:
+        14 = deposit, 15 = withdraw; older versions used 4/5;
+        instruction data is base58; accounts[2] is the reserve).
+        Returns {"by_reserve": {reserve_b58: net_shares_int},
+        "verified": bool, "reason": str|None, "failed": int,
+        "n_sigs": int, "unattributed": {mint: net_shares}}.
+        verified is False when the signature list or any tx fetch
+        failed, the list was truncated, or some cToken movement
+        could not be attributed to a single reserve — the caller
+        must then say exactly what is unverified and must NOT fall
+        back to depositedAmount (that field is provably stale: Dec
+        5, 2026 it listed a phantom duplicate USDC entry and three
+        stale entries for positions fully withdrawn Sep 10-14,
+        2025 — see SKILL.md)."""
+        under = {USDC_MINT_SOL, SOL_MINT, USDS_MINT_SOL}
+        txs, failed, n_sigs, truncated, sig_error = \
+            self._sol_obligation_txs(obl)
+        out = {"by_reserve": {}, "verified": True, "reason": None,
+               "failed": failed, "n_sigs": n_sigs, "unattributed": {}}
+        if sig_error is not None:
+            out.update(verified=False,
+                       reason=f"signature fetch failed: {sig_error}")
+            return out
+        if truncated:
+            out.update(verified=False,
+                       reason="signature list truncated at the page cap — history incomplete")
+            return out
+        if failed:
+            out.update(verified=False,
+                       reason=f"{failed} of {n_sigs} tx fetches failed — history incomplete")
+            return out
+        for sig, tx in txs.items():
+            try:
+                keys = tx["transaction"]["message"]["accountKeys"]
+            except Exception:
+                continue
+
+            def _addr(k):
+                return k.get("pubkey") if isinstance(k, dict) else k
+
+            reserves = []
+            groups = [tx["transaction"]["message"]["instructions"]]
+            for g in (tx.get("meta") or {}).get("innerInstructions") or []:
+                groups.append(g.get("instructions", []))
+            for ixs in groups:
+                for ix in ixs:
+                    if _addr(ix.get("programId")) != SOLEND_PROGRAM:
+                        continue
+                    raw = b58decode(ix.get("data") or "")
+                    if not raw or raw[0] not in (14, 15, 4, 5):
+                        continue
+                    accts = ix.get("accounts", [])
+                    if len(accts) < 3:
+                        continue
+                    a2 = accts[2]
+                    res = keys[a2] if isinstance(a2, int) else a2
+                    res = _addr(res)
+                    if res and res not in reserves:
+                        reserves.append(res)
+            meta = tx.get("meta") or {}
+            net = {}
+            pre = {b["accountIndex"]: b
+                   for b in meta.get("preTokenBalances") or []}
+            post = {b["accountIndex"]: b
+                    for b in meta.get("postTokenBalances") or []}
+            for i in set(pre) | set(post):
+                a, b = pre.get(i), post.get(i)
+                pa = int(a["uiTokenAmount"]["amount"]) if a else 0
+                pb = int(b["uiTokenAmount"]["amount"]) if b else 0
+                if pb != pa:
+                    m = (b or a)["mint"]
+                    net[m] = net.get(m, 0) + (pb - pa)
+            ct = {m: v for m, v in net.items() if m not in under and v}
+            if not ct:
+                continue
+            if len(reserves) == 1:
+                r = reserves[0]
+                for v in ct.values():
+                    out["by_reserve"][r] = out["by_reserve"].get(r, 0) + v
+            else:
+                for m, v in ct.items():
+                    out["unattributed"][m] = \
+                        out["unattributed"].get(m, 0) + v
+        if out["unattributed"]:
+            out.update(verified=False,
+                       reason="cToken movement in tx(s) with no single reserve to attribute it to: " +
+                       ", ".join(f"{m[:10]}… {v:,}"
+                                 for m, v in out["unattributed"].items()))
+        return out
 
     @staticmethod
     def _acc_flow(flows, mint, delta, dt):
@@ -695,6 +853,19 @@ class Deposits:
             return {"net": dep - wd, "first": first_dep,
                     "n_dep": n_dep, "n_wd": n_wd, "unit": "USDT"}
         return self._cached(f"ton_usdt_vault:{wallet}", compute)
+
+
+def _solend_asset(mint):
+    """(asset, rate, decimals) for a Solend reserve's liquidity mint,
+    or None for an unknown mint. cSOL shares are lamports (9
+    decimals), cUSDC/cUSDS shares are 6-decimal."""
+    if mint == USDC_MINT_SOL:
+        return ("cUSDC", SOLEND_RATE_JULY, 6)
+    if mint == SOL_MINT:
+        return ("cSOL", 1.0, 9)
+    if mint == USDS_MINT_SOL:
+        return ("cUSDS", 1.0, 6)
+    return None
 
 
 class Lister:
@@ -1098,6 +1269,31 @@ class Lister:
 
     # ---------- Solana ----------
 
+    def _solend_price(self, asset, bal, rate):
+        """USD value of a Solend live balance. cSOL prices at the SOL
+        price with the rate floored at 1.0 (the live cSOL rate is
+        unverified — July-implied ~1.165 from the 3.0021 SOL
+        deposit); cUSDC/cUSDS price at their rate."""
+        if asset == "cSOL":
+            sol_p = self.price("solana") or self.price_llama("solana", SOL_MINT)
+            return bal * sol_p if sol_p else None
+        return bal * rate
+
+    def _solend_reserve_mint(self, reserve_b58):
+        """Liquidity mint of a Solend reserve account (bytes 42..74
+        of the raw account data), or None if it cannot be read.
+        getAccountInfo with encoding=jsonParsed does NOT parse
+        Solend-owned accounts — read the raw bytes."""
+        try:
+            r = sol_rpc("getAccountInfo", [reserve_b58, {"encoding": "base64"}])
+            if not r.get("value"):
+                return None
+            raw = base64.b64decode(r["value"]["data"][0])
+            return b58encode(raw[42:74])
+        except Exception as e:
+            self.notes.append(f"Solend reserve {reserve_b58[:10]}… failed: {e}")
+            return None
+
     def check_sol(self, wallet):
         try:
             bal = sol_rpc("getBalance", [wallet])
@@ -1164,6 +1360,17 @@ class Lister:
         for a in accts or []:
             data = base64.b64decode(a["account"]["data"][0])
             obl = a["pubkey"]
+            # Group on-chain entries by reserve. depositedAmount is
+            # UNTRUSTED — Dec 5, 2026 it listed a phantom duplicate
+            # USDC entry (the single Sep 10, 2025 deposit, duplicated
+            # by the Sep 25 router-mediated withdrawal) and stale
+            # entries for positions fully withdrawn Sep 10-14, 2025
+            # (u64::MAX withdrawals moved the tokens but never
+            # cleared the field). Live shares come from the
+            # obligation's tx history (D.solend_tx_shares); the
+            # on-chain field is only compared against it, never
+            # trusted on its own.
+            onchain = {}  # reserve_b58 -> {"mint": str, "shares": int}
             for i in range(10):
                 # Entry layout (verified Dec 4 against the known
                 # shares): reserve pubkey at 204+88i, cToken shares
@@ -1180,48 +1387,75 @@ class Lister:
                 if shares == 0:
                     continue
                 reserve_b58 = b58encode(reserve)
-                # The reserve's liquidity mint is bytes 42..74 of the
-                # reserve account data. getAccountInfo with
-                # encoding=jsonParsed does NOT parse Solend-owned
-                # accounts (it returns a base64 list, and indexing
-                # ["parsed"] on it fails) — read the raw bytes.
-                try:
-                    r = sol_rpc("getAccountInfo",
-                                [reserve_b58, {"encoding": "base64"}])
-                    if not r.get("value"):
-                        continue
-                    raw = base64.b64decode(r["value"]["data"][0])
-                    mint = b58encode(raw[42:74])
-                except Exception as e:
-                    self.notes.append(f"Solend reserve {reserve_b58[:10]}… failed: {e}")
+                mint = self._solend_reserve_mint(reserve_b58)
+                if mint is None:
                     continue
-                if mint == USDC_MINT_SOL:
-                    rate = SOLEND_RATE_JULY
-                    usd = shares / 1e6 * rate
-                    self.add(wallet, "solana", "Solend", "lending", "cUSDC",
-                             shares / 1e6, usd, None,
-                             ctx={"obligation": obl, "rate": rate})
-                elif mint == SOL_MINT:
-                    # cSOL shares are lamports (9 decimals), NOT 1e6:
-                    # 2,577,108,348 shares = 2.577 SOL. (Dec 4 bug:
-                    # dividing by 1e6 printed $2,577 for a ~$170
-                    # position.) Price at the SOL price with the rate
-                    # floored at 1.0 — the live rate is unverified
-                    # (July-implied ~1.165 from the 3.0021 SOL deposit).
-                    sol_p = self.price("solana") or self.price_llama("solana", SOL_MINT)
-                    bal = shares / 1e9
-                    usd = bal * sol_p if sol_p else None
-                    self.add(wallet, "solana", "Solend", "lending", "cSOL",
-                             bal, usd, None,
-                             ctx={"obligation": obl, "rate": 1.0})
-                elif mint == USDS_MINT_SOL:
-                    usd = shares / 1e6
-                    self.add(wallet, "solana", "Solend", "lending", "cUSDS",
-                             shares / 1e6, usd, None,
-                             ctx={"obligation": obl, "rate": 1.0})
-                else:
+                e = onchain.setdefault(reserve_b58, {"mint": mint, "shares": 0})
+                e["shares"] += shares
+            if not onchain:
+                continue
+            live = self.D.solend_tx_shares(obl)
+            for reserve_b58, e in onchain.items():
+                spec = _solend_asset(e["mint"])
+                if spec is None:
                     self.notes.append(f"Solend reserve {reserve_b58[:10]}… "
-                                      f"mint {mint[:8]}… unknown")
+                                      f"mint {e['mint'][:8]}… unknown")
+                    continue
+                asset, rate, dec = spec
+                if not live["verified"]:
+                    # Never fall back to depositedAmount: the row is
+                    # unpriced and the note says exactly what is
+                    # unverified.
+                    self.notes.append(
+                        f"Solend {obl[:10]}… {asset}: live UNVERIFIED — "
+                        f"{live['reason']} — depositedAmount "
+                        f"{e['shares']:,} sh NOT trusted, row unpriced")
+                    self.add(wallet, "solana", "Solend", "lending", asset,
+                             None, None, None,
+                             ctx={"obligation": obl, "rate": rate,
+                                  "unverified": True})
+                    continue
+                tx_shares = live["by_reserve"].get(reserve_b58, 0)
+                if tx_shares != e["shares"]:
+                    self.notes.append(
+                        f"Solend {obl[:10]}… {asset}: on-chain "
+                        f"depositedAmount {e['shares']:,} sh vs tx-history "
+                        f"{tx_shares:,} sh — live from tx history "
+                        f"(phantom/stale entries ignored)")
+                if tx_shares <= 0:
+                    if e["shares"] > 0:
+                        self.notes.append(
+                            f"Solend {obl[:10]}… {asset}: tx history shows "
+                            f"0 live shares — stale entry, live $0")
+                    continue
+                bal = tx_shares / 10 ** dec
+                self.add(wallet, "solana", "Solend", "lending", asset,
+                         bal, self._solend_price(asset, bal, rate), None,
+                         ctx={"obligation": obl, "rate": rate})
+            if live["verified"]:
+                # Reverse staleness: tx history shows live shares for
+                # a reserve with no on-chain entry at all (entry
+                # cleared while shares remain).
+                for reserve_b58, tx_shares in live["by_reserve"].items():
+                    if reserve_b58 in onchain or tx_shares <= 0:
+                        continue
+                    mint = self._solend_reserve_mint(reserve_b58)
+                    if mint is None:
+                        continue
+                    spec = _solend_asset(mint)
+                    if spec is None:
+                        self.notes.append(f"Solend reserve {reserve_b58[:10]}… "
+                                          f"mint {mint[:8]}… unknown")
+                        continue
+                    asset, rate, dec = spec
+                    self.notes.append(
+                        f"Solend {obl[:10]}… {asset}: on-chain entry "
+                        f"missing but tx history shows {tx_shares:,} live "
+                        f"shares — row from tx history")
+                    bal = tx_shares / 10 ** dec
+                    self.add(wallet, "solana", "Solend", "lending", asset,
+                             bal, self._solend_price(asset, bal, rate), None,
+                             ctx={"obligation": obl, "rate": rate})
 
     # ---------- invested / date / risk ----------
 
@@ -1301,12 +1535,12 @@ class Lister:
                         "limit) — retry with --refresh-deposits"), None, "n/d"
             partial = f" (≈, {failed} tx fetches failed — partial)" if failed else ""
             if net < 0:
-                # Live shares exist but the txs show a net OUTFLOW —
-                # the flows do not explain the position (possible
-                # borrow / path not visible in the obligation's
-                # signatures). Flag it, do not invent a deposit.
-                return (f"${net:,.2f} (net outflow — flows do not explain "
-                        f"live shares; see notes){partial}"), net, first or "n/d"
+                # Live shares exist but the fetched txs show a net
+                # OUTFLOW — the fetched history is partial (failed
+                # fetches) or a deposit path is missing. Flag it, do
+                # not invent a deposit.
+                return (f"${net:,.2f} (net outflow in the fetched txs — "
+                        f"history may be partial; see notes){partial}"), net, first or "n/d"
             if asset == "cSOL":
                 # Net is ~0 (3.00 SOL in, 3.00 out) while the cSOL
                 # shares live on — the deposit-date USD of the gross

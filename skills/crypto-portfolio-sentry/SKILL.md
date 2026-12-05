@@ -220,10 +220,10 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Hyperliquid HLP (L3) | protocol API: HL ledger `vaultDeposit` − `vaultWithdraw` | $5,000.00 (2,000 + 3,000 on 2025-10-25) |
 | Hyperliquid spot (HYPE/USOL/UPUMP) | protocol API: net buy fills | L3 HYPE $4,602.78, USOL $2,499.82; L1 HYPE $2,249.98, UPUMP $1,750.00 |
 | Hyperliquid perps (JUP/ASTER) | current margin | labelled "(current margin)" |
-| Solend cUSDC (SOL.L1) | tx-sum: net USDC flow on the obligation | $16,020.37 net (26,020.37 dep 2025-09-10 − 10,000 wd) — see the gap note below |
-| Solend cUSDS (SOL.L1, 2nd obligation) | tx-sum: net USDS flow | −$58.24 net (2,165.38 dep 2025-02-14 − 2,223.62 out 2025-09-10) — live shares unexplained, see below |
-| Solend cSOL (SOL.L1) | tx-sum: net SOL flow | ~0.0013 SOL net (3.00 dep, 3.00 wd) — live shares unexplained, see below |
-| Solend cUSDC (SOL.2) | tx-sum: net USDC flow on SOL.2's obligation | computed live per run |
+| Solend cUSDC (SOL.L1) | tx-sum: net USDC flow on the obligation | $16,020.37 net (26,020.37 dep 2025-09-10 − 10,000 wd) — live ≈ $16,666 (tx-history shares, see the Solend note below) |
+| Solend cUSDS (SOL.L1, 2nd obligation) | tx-sum: net USDS flow | −$58.24 net (2,165.38 dep 2025-02-14 − 2,223.62 out 2025-09-10) — live $0 (stale entry, fully withdrawn, see below) |
+| Solend cSOL (SOL.L1) | tx-sum: net SOL flow | ~0.0013 SOL net (3.00 dep, 3.00 wd) — live $0 (stale entry, fully withdrawn, see below) |
+| Solend cUSDC (SOL.2) | tx-sum: net USDC flow on SOL.2's obligation | computed live per run — live $0 (stale entry, fully withdrawn, see below) |
 | fragSOL (SOL.L1) | tx-sum: net SOL flow on the fragSOL token account; USD per deposit date (DefiLlama historical) | 43.2530 SOL over 3 mints (Sep–Nov 2025) |
 | jlUSDS (SOL.L1) | tx-sum: net USDS flow on the jlUSDS token account — minted with Sky USDS, NOT USDC (verified Dec 4: the ATA's single tx shows USDS −1,237.02) | $1,237.02 USDS (1 tx) |
 | Storm USDT-SLP (T1) | tx-sum: net USDT flow to/from the Storm USDT vault (TonAPI) | $9,671.87 net (11,630.48 dep − 1,958.61 wd, first 2025-02-03) |
@@ -311,16 +311,27 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   unpriced (runs 3–4). Price it with `price_llama("solana",
   JLUSDS_MINT)` — $1.074 Dec 4.
 
-**Solend invested-vs-current gap (Dec 4, flagged, not papered
-over):** net USDC sent into the main obligation is $16,020.37,
-but the live cUSDC entries total ~$42,555 at the 1.302 rate; net
-SOL flow is ~0 while a cSOL entry holds ~$169 of shares; the
-second obligation holds 2,108,980,051 cUSDS shares despite a net
-USDS outflow. The obligations' txs (9 + 2 signatures) do not
-explain the full positions — a deposit via a path not visible in
-the obligation's signatures, or a misread entry, is possible. The
-table prints the tx-sum numbers and the gap is flagged here, not
-hidden by inventing a deposit.
+**Solend live — tx-history reconciliation (Dec 5, RESOLVED):** the
+obligation's `depositedAmount` field is UNTRUSTED and is never used
+as the live balance. Live shares come from the obligation's own tx
+history: per reserve, cToken minted minus cToken burned,
+attributed via the Solend deposit/withdraw instructions in each tx
+(enum in this program version: 14 = deposit, 15 = withdraw;
+instruction data is base58, accounts[2] is the reserve; the
+cToken mint is the non-underlying mint whose total balance across
+all accounts changed in the tx). Dec 5, 2026 a full tx-history
+investigation proved the field stale in both directions: the
+Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry
+(phantom 19,883,960,604 shares — the "second USDC deposit" never
+existed), and u64::MAX withdrawals left stale entries for
+positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2
+cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated
+Solend live by ~$29,414 (live $42,555 vs corrected ≈ $16,666);
+the invested figures were correct all along. Any mismatch between
+depositedAmount and tx history prints as a warning; if the tx
+history cannot be fetched, the row is unpriced and the note says
+exactly what is unverified — never silently fall back to
+depositedAmount.
 
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
@@ -383,20 +394,30 @@ with memcmp offset 42 = wallet. An obligation holds up to 10
 deposit entries, stride 88 bytes from the first reserve at offset
 204 (amount = u64 LE at reserve+32) — the July Sheet and the Dec 4
 stablecoin audit both read only entry 0 and missed the rest (a
-second USDC deposit, a SOL deposit, a second obligation in USDS,
-and SOL.2's USDC deposit). Each entry's reserve is identified by
-its liquidity mint (bytes 42..74 of the reserve account): USDC
+SOL deposit, a second obligation in USDS, and SOL.2's USDC
+deposit). Each entry's reserve is identified by its liquidity mint
+(bytes 42..74 of the reserve account): USDC
 `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, SOL
 `So11111111111111111111111111111111111111112`, USDS
 `USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA`. USDC entries price
 at the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
 entries at rate 1.0 (floor, unverified). Full obligation address,
 verified Dec 4: `97TxAXVmzizjLpHMAoiP6A5UMf76qRiv1dBqozJ9gU4k`.
+**Live shares NEVER come from `depositedAmount`** — that field is
+provably stale (Dec 5: one phantom duplicate USDC entry, three
+stale entries for fully-withdrawn positions). Live shares are
+reconciled from the obligation's tx history per reserve (cToken
+minted − burned, attributed via the Solend 14/15 instructions);
+any mismatch prints as a warning, and unverifiable history prints
+an unpriced row, never a depositedAmount fallback. See the Solend
+note in "Bugs found by the first live run".
 
 ### Cleanup rules (from defi-accountant)
 
 Drop zero-balance positions. SOL token balance > 0, native SOL >
-0.001, TON jettons > 0.001, Solend shares == 0 skipped, blacklist /
+0.001, TON jettons > 0.001, Solend tx-history shares == 0 skipped
+(a stale on-chain entry with 0 tx-history shares is a closed
+position, not a live one — it is noted, not listed), blacklist /
 spam tokens ignored (e.g. FROZEN GRAM, GRAM Unlock, $BLUM, TSLA on
 TON; the homoglyph "ՍꓢⅮТ" poison token and dust "1"/"FAM"/"PAP"/
 "PORT" on EVM). EVM native balance kept only if > $1.
@@ -490,13 +511,7 @@ this way). 1inch tokens list works but has no fUSDT.
   offsets (Solend API has no exchange-rate field; defi-accountant's
   1.287 is older still). An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
-- Solend invested-vs-current gap (Dec 4): net USDC sent into the
-  main obligation is $16,020.37 but the live cUSDC entries total
-  ~$42,555 at the 1.302 rate; net SOL flow is ~0 while a cSOL
-  entry holds ~$169 of shares; the second obligation holds
-  2,108,980,051 cUSDS shares despite a net USDS outflow. The
-  obligations' txs do not explain the full positions — flagged,
-  not papered over.
+- Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.
 - Morpho exmUSDC invested — n/d (Base deposit history unfetchable
   keyless: Base Blockscout Cloudflare-blocked from this VM; Base
   publicnode needs an archive token).
