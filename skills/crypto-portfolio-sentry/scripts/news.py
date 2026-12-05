@@ -27,7 +27,7 @@ reads the matched items and decides whether the story is broken
 (see SKILL.md for the alert / no-alert examples).
 
 Usage:
-    python3 news.py [--hours 24]
+    python3 news.py [--hours 720]
 
 Prints one line per matching item: [feed] date — title — link.
 Exit 0 unless every feed failed.
@@ -167,8 +167,8 @@ def fetch_hacks(hours):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--hours", type=int, default=24,
-                    help="only items published within this many hours (default 24)")
+    ap.add_argument("--hours", type=int, default=720,
+                    help="only items published within this many hours (default 720 = 30 days)")
     args = ap.parse_args()
 
     feeds = [(f"GoogleNews:{name}",
