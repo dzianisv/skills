@@ -17,11 +17,11 @@ Two signals, both from public APIs, no keys:
    when the condition clears.
 
 Every alert carries the premium-streak -> P(uptrend) table (STREAK_TABLE
-below, round-2 backtest, Dec 4, 2026): the premium value, the streak in
-hours, the P(uptrend) at that streak (pooled %, with n), and the full
-table. The table is also printed on every run, with the current streak's
-row marked. Volume alerts show the same table with the current premium
-streak's probability as context.
+below, round-1 backtest, Dec 4, 2026, >=N counting): the premium value,
+the streak in hours, the P(uptrend) at that streak (%, with n), and the
+full table. The table is also printed on every run, with the current
+streak's row marked. Volume alerts show the same table with the current
+premium streak's probability as context.
 
 The script is the only alerter. On ALERT it sends a Telegram message
 itself, using the notifier configured in the state file:
@@ -64,31 +64,36 @@ DEFAULT_STATE = os.path.expanduser("~/.cache/alert-crypto-uptrend/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
 
-# P(uptrend) by premium-streak length — round-2 backtest (Dec 4, 2026).
-# Strict 72h continuation = no new low within 72h AND close at +72h above
-# the signal close; pooled main + holdout windows; first-completion
-# counting (a streak counts once, at the hour it first reaches N).
-# Full table + method:
-#   ~/workspace/goals/smart-money-lynch-watchlist/hidden_files/
-#   uptrend-backtest-crypto-2026-12-04.md
+# P(uptrend) by premium-streak length — round-1 backtest (Dec 4, 2026),
+# >=N counting: every hour where the current premium streak is >= N
+# hours is scored (strict 72h continuation = no new low within 72h AND
+# close at +72h above that hour's close).
 # Rows: streak hours -> (P(uptrend) %, hits, n) or None (n/d).
-# 1h/2h/4h are n/d: the round-2 run's exact data/method is not recoverable
-# from surviving artifacts (its script and /tmp cache are gone), and a
-# from-scratch reimplementation with the documented method does NOT
-# reproduce the verified 3/6/12/24/36/48h rows — so no numbers are invented
-# for the missing rows. See compute_prem_streaks_124.py in the same dir
-# for the failed-validation record.
-# Note n collapses past 24h; 36h/48h are thin — always print n with %.
+# The four known rows are the documented round-1 anchors (main windows):
+#   3h 49% (72/147), 6h 52% (48/93), 12h 53% (28/53), 24h 66% (19/29).
+# 1h/2h/4h/36h/48h are n/d: round-1's script was never saved, so its
+# exact counting cannot be re-run, and a from-scratch reimplementation
+# (compute_prem_streaks_geN.py, same dir) does NOT reproduce the anchors:
+# the reimplementation's low-reference that reproduces the verified
+# round-2 first-completion table exactly (episode-start minimum, diffs
+# within +/-2pp on all six rows) gives a FLAT >=N curve, ~46-48% pooled
+# for 1-12h and falling after 24h (24h 45.0% pooled vs anchor 66%).
+# So the anchors' growth (49 -> 66%) is NOT independently confirmed —
+# the table prints the documented anchors, not the reimplementation.
+# Full record: ~/workspace/goals/smart-money-lynch-watchlist/hidden_files/
+#   uptrend-backtest-crypto-2026-12-04.md (round-1 recap),
+#   compute_prem_streaks_geN.py + prem_streaks_geN_out.json (recompute).
+# Always print n with %: the 24h anchor rests on n=29 only.
 STREAK_TABLE = {
     1: None,
     2: None,
-    3: (46, 77, 168),
+    3: (49, 72, 147),
     4: None,
-    6: (48, 53, 110),
-    12: (51, 35, 69),
-    24: (59, 24, 41),
-    36: (48, 13, 27),
-    48: (44, 7, 16),
+    6: (52, 48, 93),
+    12: (53, 28, 53),
+    24: (66, 19, 29),
+    36: None,
+    48: None,
 }
 
 
@@ -165,13 +170,13 @@ def prob_line(streak):
     if pct is None:
         return (
             f"P(uptrend) при стрике {streak}ч: n/d "
-            f"(в round-2 для {streak}ч не посчитано)"
+            f"(в round-1 для {streak}ч не посчитано)"
         )
     if row == streak:
-        return f"P(uptrend) при стрике {streak}ч: {pct}% (n={n}, round-2)"
+        return f"P(uptrend) при стрике {streak}ч: {pct}% (n={n}, round-1)"
     return (
         f"P(uptrend) при стрике {streak}ч: {pct}% "
-        f"(ближайшая строка {row}ч, n={n}, round-2)"
+        f"(ближайшая строка {row}ч, n={n}, round-1)"
     )
 
 
@@ -182,7 +187,7 @@ def table_text(streak):
         mark = streak
     else:
         _, _, _, mark = prob_for_streak(streak)
-    lines = ["Вероятность разворота вверх за 72ч (round-2, pooled, строгий критерий):"]
+    lines = ["Вероятность разворота вверх за 72ч (round-1, стрик ≥N, строгий критерий):"]
     cells = []
     for hours in sorted(STREAK_TABLE):
         v = STREAK_TABLE[hours]

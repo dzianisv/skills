@@ -24,27 +24,27 @@ Two hourly signals, both from public APIs, no keys. Either one fires an alert.
 1. **Coinbase premium.** `premium = (Coinbase BTC-USD − Binance BTCUSDT) / Binance × 100%`. Coinbase is the US institutional venue; Binance is the global price. Positive = US buyers paying above the global price. A single tick means nothing — the premium jumps second to second (Dec 3, 2026: +0.036% then −0.2% within 20 seconds). **Signal: premium > 0 on 3 consecutive hourly samples.** Endpoints: Coinbase Exchange REST `GET https://api.exchange.coinbase.com/products/BTC-USD/ticker`; Binance vision host `GET https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT` (`api.binance.com` 451s from some VMs — use the vision host).
 2. **Big buying volume.** Binance spot 1h klines (vision host). Last completed hour's taker-buy volume (kline field 9) > 2× the mean hourly taker-buy volume of the previous 24 hours, AND that hour closed up (close > open). One alert per episode; the flag resets when the condition clears.
 
-### Streak → P(uptrend) table (round-2 backtest, Dec 4, 2026)
+### Streak → P(uptrend) table (round-1 backtest, Dec 4, 2026, ≥N counting)
 
-Strict 72h continuation = no new low within 72h AND close at +72h above the signal close; pooled main + holdout windows; first-completion counting (a streak counts once, at the hour it first reaches N).
+Strict 72h continuation = no new low within 72h AND close at +72h above that hour's close; ≥N counting — every hour where the current premium streak is ≥ N hours is scored (not first completions).
 
 | Streak | P(uptrend) | n |
 |---|---|---|
 | 1h | n/d | — |
 | 2h | n/d | — |
-| 3h | 46% | 168 |
+| 3h | 49% | 147 |
 | 4h | n/d | — |
-| 6h | 48% | 110 |
-| 12h | 51% | 69 |
-| 24h | 59% | 41 |
-| 36h | 48% | 27 |
-| 48h | 44% | 16 |
+| 6h | 52% | 93 |
+| 12h | 53% | 53 |
+| 24h | 66% | 29 |
+| 36h | n/d | — |
+| 48h | n/d | — |
 
-1h/2h/4h are n/d: the round-2 run's exact data/method is not recoverable from surviving artifacts (its script and /tmp cache are gone), and a from-scratch reimplementation with the documented method does not reproduce the verified 3/6/12/24/36/48h rows — so no numbers are invented for them. n collapses past 24h; 36h/48h are thin — always print n alongside %.
+1h/2h/4h/36h/48h are n/d: round-1's script was never saved, so its exact counting cannot be re-run. The four known rows are the documented round-1 anchors (main windows). Honest caveat: a from-scratch reimplementation that reproduces the verified round-2 first-completion table exactly (episode-start-minimum low reference, all six rows within ±2pp) does NOT reproduce these anchors — it gives a flat ≥N curve, ~46–48% pooled for 1–12h and falling after 24h (24h 45.0% pooled vs the 66% anchor). So the growth in this table (49% → 66%) is not independently confirmed. The 24h anchor rests on n=29 only — always print n alongside %.
 
 ### Alert format
 
-Every alert — premium or volume — reads: the premium value, the streak in hours, the P(uptrend) at that streak (pooled % with n), and the full table above. For a streak without its own row the nearest lower row is shown and labelled as such; for streaks 1–2h the probability is n/d. Volume alerts show the same table with the current premium streak's probability as context. The script prints the table on every run (run log), with the current streak's row marked.
+Every alert — premium or volume — reads: the premium value, the streak in hours, the P(uptrend) at that streak (% with n), and the full table above. For a streak without its own row the nearest lower row is shown and labelled as such; for streaks 1–2h the probability is n/d. Volume alerts show the same table with the current premium streak's probability as context. The script prints the table on every run (run log), with the current streak's row marked.
 
 Alerts go to BOTH channels: Telegram (the script's own notify) AND the Crypto chat (the hourly job posts the alert text there too). Clean runs stay silent in both channels.
 
@@ -52,7 +52,7 @@ Alerts go to BOTH channels: Telegram (the script's own notify) AND the Crypto ch
 
 Strict reversal = no new low within 72h AND close at +72h above the signal close. Episodes: Mar 2020, May–Jun 2021, Jun 2022, Nov 2022 (FTX), Aug 2024, plus 3 holdout windows. The 75% bar counts only with 20+ cases AND per episode separately, with holdout validation.
 
-- **No rule reaches 75%.** Best validated: **Coinbase premium > 0 for 24 consecutive hours, 62% main (13/21) / 55% holdout (11/20) / 59% pooled (24/41).** The premium-streak curve peaks at 24h, then falls (36h 50%, 48h 43%).
+- **No rule reaches 75%.** Best validated (round 2, first-completion): **Coinbase premium > 0 for 24 consecutive hours, 62% main (13/21) / 55% holdout (11/20) / 59% pooled (24/41).** The round-1 ≥N curve rises with streak length (3h 49% → 24h 66%), but round-1's exact counting is lost and a validated reimplementation does not reproduce it (see the table caveat above) — treat the rise as unconfirmed, not as proof.
 - Premium 3h (the live rule): 46% main / 46% holdout — a coin flip, kept because it is fast, not because it is accurate.
 - Volume 2×, 2 consecutive hours: 53% / 53% — the only volume variant consistent across main and holdout, but 53%, not 75%.
 - Premium AND volume together is worse than premium alone (3h prem + volume 43%).
