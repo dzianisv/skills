@@ -417,6 +417,23 @@ history cannot be fetched, the row is unpriced and the note says
 exactly what is unverified — never silently fall back to
 depositedAmount.
 
+**Value-diff attribution (Dec 6, 2026 — the syrupUSDC call):** a USD
+value is price × balance. When a live value differs from a recorded
+value, NEVER attribute the difference to price without verifying the
+token balance is unchanged. The Dec 6 re-audit blamed a +$78.66
+syrupUSDC diff on a "stale price" ($1.19 vs $1.20) — wrong: the
+position was ON WITHDRAWAL, the balance had changed, and the balance
+read had failed (all public RPCs 403). Rules: (1) a diff is a price
+diff ONLY if the balance is read live and matches the recorded
+balance; (2) if the balance cannot be read, the diff is UNATTRIBUTED
+— report "cause unknown: balance unverified", never guess a cause;
+(3) a position in withdrawal / pending redemption is the FIRST
+hypothesis for a balance change, not price — check the withdrawal
+queue / pending state before any price claim; (4) a hedged note in
+an audit ("balance change not excluded") must be carried into the
+user-facing answer as uncertainty, never upgraded to a confident
+cause.
+
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
 against the live syrupUSDC token count. In USD terms both Maple
