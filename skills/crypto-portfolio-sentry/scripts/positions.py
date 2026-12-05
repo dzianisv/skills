@@ -169,6 +169,13 @@ EVM_TOKENS = {
 STATIC_PRICES = {
     "eUSD": (0.9984, "Merkl"),
 }
+# ERC-4626 vaults verified on-chain Dec 5, 2026 (see protocol-exposure-scan
+# skill): the token contract IS the vault. Base syrupUSDC/sUSDe are bridged
+# tokens, NOT 4626 on Base — never call maxWithdraw on them.
+EVM_4626_VAULTS = {
+    "ethereum": {"sUSDe", "syrupUSDC", "fUSDT"},
+}
+
 # Protocol/app label per EVM receipt token — the table's Protocol/app
 # column names the protocol, not the wallet that holds the token.
 EVM_PROTOCOL = {
@@ -607,6 +614,15 @@ class Deposits:
             time.sleep(0.25)  # stay under the public RPC rate limit
             if tx:
                 txs[s] = tx
+            else:
+                # getTransaction returned a null result (dropped
+                # response, pruned tx) — that is a FAILED fetch, not
+                # an absent tx. Counting it as failed keeps
+                # solend_tx_shares honest: verified=False → unpriced
+                # row, never a silent $0. (Dec 5, 2026: a full run
+                # skipped the Sep 10, 2025 Solend deposit this way
+                # and printed the live $16,666 cUSDC position as $0.)
+                failed += 1
         out = (txs, failed, n_sigs, truncated, sig_error)
         self._sol_txs[addr] = out
         return out
@@ -931,6 +947,20 @@ class Lister:
 
     # ---------- EVM ----------
 
+    def _max_withdraw_zero(self, chain, vault, wallet):
+        """ERC-4626 maxWithdraw(wallet) == 0? True/False, None if the
+        call fails. A 0 means no instant redeem right now — the Morpho
+        exmUSDC lesson (Dec 5, 2026): the interface is fully present
+        while the exit is gated to zero. Never drops or reprices the row."""
+        try:
+            r = rpc(EVM_RPC[chain], "eth_call", [{"to": vault,
+                "data": "0xce96cb77" + "000000000000000000000000" + wallet[2:].lower()},
+                "latest"], timeout=30)
+            return int(r, 16) == 0
+        except Exception as e:
+            self.notes.append(f"maxWithdraw {vault[:10]}… {chain} failed: {e}")
+            return None
+
     def check_evm(self, wallet):
         for chain, base in EVM_RPC.items():
             for symbol, addr, dec, cg in EVM_TOKENS.get(chain, []):
@@ -958,7 +988,15 @@ class Lister:
                 if usd is None:
                     self.notes.append(f"price for {symbol} on {chain} n/d")
                 proto, pool = EVM_PROTOCOL.get(symbol, ("wallet", "token"))
-                self.add(wallet, chain, proto, pool, symbol, bal, usd, None)
+                ctx = None
+                if symbol in EVM_4626_VAULTS.get(chain, ()):
+                    # ERC-4626 exit gate (Dec 5, 2026): maxWithdraw 0 means
+                    # no instant redeem even though the vault interface
+                    # is fully present (Morpho exmUSDC proved it).
+                    if self._max_withdraw_zero(chain, addr, wallet):
+                        ctx = {"max_withdraw_zero": True}
+                self.add(wallet, chain, proto, pool, symbol, bal, usd, None,
+                         ctx=ctx)
 
         # native ETH on each EVM chain
         for chain, base in EVM_RPC.items():
@@ -1031,10 +1069,13 @@ class Lister:
                 # share price = (assets/1e6) / (shares/1e18).
                 share_price = ((assets / 1e6) / (shares / 1e18)
                                if shares and assets else None)
+                vault_addr = (v.get("vault") or {}).get("address")
+                ctx = {"share_price": share_price, "vault": vault_addr}
+                # ERC-4626 exit gate (Dec 5, 2026) — see _max_withdraw_zero.
+                if vault_addr and self._max_withdraw_zero(chain, vault_addr, wallet):
+                    ctx["max_withdraw_zero"] = True
                 self.add(wallet, chain, "Morpho", "vault", "exmUSDC",
-                         shares / 1e18, usd, None,
-                         ctx={"share_price": share_price,
-                              "vault": (v.get("vault") or {}).get("address")})
+                         shares / 1e18, usd, None, ctx=ctx)
             for m in u.get("marketPositions") or []:
                 hf = m.get("healthFactor")
                 self.notes.append(f"Morpho market position (borrow) on "
@@ -1687,6 +1728,11 @@ class Lister:
                 ch = (cur / prices["susde"] - 1) * 100
                 if ch < -2:
                     flags.append(f"NAV {ch:.1f}% vs yesterday")
+        # ERC-4626 exit gate (Dec 5, 2026): maxWithdraw 0 means no instant
+        # redeem right now. For Maple/Fluid the queue/DEX alternative may
+        # still exist; for Morpho exmUSDC Dec 5 it meant fully blocked.
+        if r["ctx"].get("max_withdraw_zero"):
+            flags.append("NO INSTANT REDEEM: maxWithdraw 0")
         if asset == "exmUSDC":
             sp = r["ctx"].get("share_price")
             base = state.get("morpho_share_price")

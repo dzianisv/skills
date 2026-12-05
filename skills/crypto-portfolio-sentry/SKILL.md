@@ -554,6 +554,21 @@ DIFFERENT token (his balance 0) — never call his eUSD Lybra, and
 never cite Lybra docs for it. Watch: the new basket carries 50%
 Morpho exposure (Gauntlet vaults).
 
+**ERC-4626 exit gate (Dec 5, 2026):** for every verified-4626 vault row
+(Ethereum syrupUSDC, sUSDe, fUSDT; Morpho vaults via check_morpho),
+positions.py reads `maxWithdraw(wallet)` on-chain. If it is 0 while the
+balance is > 0, the risk column prints "NO INSTANT REDEEM: maxWithdraw 0".
+The interface can be fully present while the exit is gated to zero —
+Morpho exmUSDC proved it Dec 5 (`maxDeposit = maxMint = maxWithdraw =
+maxRedeem = 0`, `withdrawable_assets` 0). A 0 is a flag, never an error
+and never a reason to drop or reprice the row; an unreadable call is a
+note, not a flag. Base syrupUSDC/sUSDe are bridged tokens, NOT 4626 on
+Base — never call maxWithdraw on them. Full 4626 method (detection,
+selectors, the Beefy non-4626 ABI) lives in the protocol-exposure-scan
+skill. Note: the lister prices receipt tokens via CoinGecko/DeFiLlama
+(verified exact against tokentx nets) — it does NOT reprice via
+`convertToAssets`; the 4626 read adds the exit-gate flag only.
+
 ### Trade history (1inch)
 
 The owner's BTC/ETH buys go through his own wallets via 1inch, and
@@ -587,7 +602,7 @@ this way). 1inch tokens list works but has no fUSDT.
   offsets (Solend API has no exchange-rate field; defi-accountant's
   1.287 is older still). An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
-- Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.
+- Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback. **Null-fetch hole (Dec 5, 2026 follow-up fix):** a `getTransaction` returning a null result was silently skipped without counting as a failed fetch, so an incomplete history passed as verified — one full run dropped the Sep 10, 2025 deposit tx and printed the live $16,666 cUSDC position as $0 ("stale entry"). A null result now counts as a failed fetch (verified=False → unpriced row). A standalone re-derivation the same evening returned the exact correct 12,800,195,893 shares, so the derivation itself is sound; the hole was fetch accounting only.
 - Morpho exmUSDC invested — n/d (Base deposit history unfetchable
   keyless: Base Blockscout Cloudflare-blocked from this VM; Base
   publicnode needs an archive token).
