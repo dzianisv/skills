@@ -1,13 +1,13 @@
 ---
 name: alert-stocks-uptrend
-description: Alert when VOO or QQQ confirms an uptrend on a weekly close — 30-week MA reclaim, volume reported as a side note — when the knife-buy rule fires (VIX fade + close in the top third of the week's range + dollar below its 10-week average), or when the 30-week MA turns down (pause). Use when asked to "alert me when VOO turns up", "tell me when the uptrend is back", "watch VOO/QQQ for the buy signal", or "warn me when the trend breaks down". Not a Lynch verdict (indexes are out of Lynch scope) and not a buy order — it flags the trend turn; tranches, not a lump sum.
+description: Alert when VOO or QQQ enters a falling knife (a dip, but don't buy) or when the knife ends and interest returns (knife-buy rule: VIX fade + close in the top third of the week's range + dollar below its 10-week average), or when the 30-week MA is reclaimed outside a knife. Use when asked to "warn me when VOO is a falling knife", "tell me when the dip is safe to buy", "alert me when VOO turns up", or "watch VOO/QQQ for the buy signal". Not a Lynch verdict (indexes are out of Lynch scope) and not a buy order — it flags the two states; tranches, not a lump sum.
 ---
 
 # Alert Stocks Uptrend
 
 <role>Uptrend watch for VOO (S&P 500) and QQQ (Nasdaq-100).</role>
 
-<goal>Alert in chat only when a ticker confirms an uptrend on a weekly close, when the knife-buy rule fires, or when its trend breaks down. Silent every other day.</goal>
+<goal>Alert in chat only when a ticker ENTERS a falling knife (don't buy the dip), when the knife ends and interest returns (knife-buy), or when it reclaims the 30-week MA outside a knife. Silent every other day.</goal>
 
 ## The rule (backtested Dec 4, 2026)
 
@@ -39,11 +39,17 @@ A buy-after-a-falling-knife signal — different from the reclaim: it fires at t
 
 **Caveats that travel with every knife-buy alert — print them in the message:** n=20 exactly (one flip = 5pp), only 12 distinct weeks behind the 20 rows, legs selected on full-history evidence so the split is not clean out-of-sample validation, and the next live fire is the first true out-of-sample test. ~1 signal per 2–3 years per ticker — a high-conviction tranche signal, not a routine entry. Full tables: `~/workspace/goals/smart-money-lynch-watchlist/hidden_files/uptrend-backtest-2026-12-04.md` Part 14 and `uptrend-backtest-stocks-r12-loc67-dxy.md`.
 
+## The knife warning (don't buy the dip)
+
+A knife week is a week when the knife gate is true — drawdown ≤ −10% from the trailing 52-week high, OR close below a falling 30-week MA. Buying the dip in a knife week is the losing side of the backtest: across 5 indices, a buy in a knife week wins the strict outcome (no new low in 4 weeks AND higher close after 4 weeks) only 31.8% of the time (n=1,989) — it fails about 2 times in 3. A reclaim that fires inside a knife is worse still: 26.7% (n=30) vs 50.4% ungated (round 7) — a reclaim ≥10% down is a fade, not a confirmation, so the reclaim signal does NOT fire inside a knife.
+
+The alert fires once per knife episode, on the week the gate first turns true. Message: ticker, week, close, which branch fired (drawdown −X% from the 52-week high and/or close below a falling 30-week MA), the fail rate above, and that this is about extra dip buys — the regular weekly DCA is a separate plan and this alert does not stop it. When the MA branch fires, tranches stay paused until price is back above a rising 30-week MA (the old PAUSE signal, folded into this one — Stage 4 is a subset of the knife gate).
+
 ## The signals
 
-1. **BUY / RESUME.** First weekly close above the 30-week SMA after at least one prior weekly close below it. Message: ticker, week, close, 30-week MA, and that tranches can resume (weekly tranches on up weeks, not a lump sum). Side note in the message: whether this week's volume was above or below the 12-week average (volume ratio) — context only, never a condition.
+1. **KNIFE.** The knife gate first turns true for a ticker (one alert per knife episode). Message: ticker, week, close, which branch fired (drawdown −X% from the 52-week high and/or below a falling 30-week MA), the fail rate (buys in knife weeks win the strict outcome only ~32% of the time), and "dip, but falling knife — don't buy". When the MA branch fires, add that tranches stay paused until price is back above a rising 30-week MA.
 2. **KNIFE-BUY.** VIX fade AND close in the top third of the week's range AND DXY below its 10-week average, in a knife week (all legs at the signal week's Friday close, first-completion only). Message: ticker, week, close, VIX last week → this week, close location, DXY spread, the backtest (90.0%, 18/20, both halves 90%) AND the caveats (n=20 on 12 distinct weeks; legs selected on full history; next live fire is the first true out-of-sample test) — and that it is a high-conviction tranche signal, not a routine entry (tranches, not a lump sum). A knife-buy week can coincide with a reclaim week; when both fire, report KNIFE-BUY (the stronger signal) and note the reclaim.
-3. **PAUSE.** The 30-week MA slope (10 weeks) turning negative with price below the MA — Weinstein Stage 4. Message: ticker, close, MA, slope, and that adding pauses until the turn. This is the book's rule, not backtested here; say so when it fires.
+3. **BUY / RESUME.** First weekly close above the 30-week SMA after at least one prior weekly close below it — and NOT in a knife week (a reclaim inside a knife is a fade, 26.7%, and does not fire). Message: ticker, week, close, 30-week MA, and that tranches can resume (weekly tranches on up weeks, not a lump sum). Side note in the message: whether this week's volume was above or below the 12-week average (volume ratio) — context only, never a condition.
 
 ## Rules
 
@@ -54,6 +60,7 @@ A buy-after-a-falling-knife signal — different from the reclaim: it fires at t
 5. **If the data fetch fails, log the failure and stay silent.** Never alert on stale data.
 6. **No private data in this skill:** no holdings, no position sizes, no account ids.
 7. **Knife-buy is evaluated exactly as backtested.** Same-week AND of the three legs, knife-gated at the signal week, first-completion only on the VIX fade. Never fire on a mid-week reading, never fire twice on one falling-VIX run, never alert on the VIX fade alone (48.0% on the strict outcome) or on location or the dollar alone.
+8. **The knife gate excludes the reclaim, and KNIFE-BUY outranks KNIFE.** Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET. One KNIFE alert per knife episode (state tracks the episode's first week); a knife-buy week inside an open episode reports KNIFE-BUY, not KNIFE.
 
 ## Running the check
 
@@ -61,10 +68,11 @@ A buy-after-a-falling-knife signal — different from the reclaim: it fires at t
 ~/workspace/.stocks-venv/bin/python scripts/check_uptrend.py [--tickers VOO QQQ] [--state PATH]
 ```
 
-Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `PAUSE`, or `QUIET`, with close, 30-week MA, volume ratio, and the knife legs (VIX last week → this week, close location, DXY spread, knife-gate state). Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife week, and the last stage. The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
+Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, or `QUIET`, with close, 30-week MA, volume ratio, and the knife legs (VIX last week → this week, close location, DXY spread, drawdown, knife-gate state and which branch fired). Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife-buy week, the first week of the current knife episode, and the last stage. The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
 
 ## Done when
 
-- A run prints SIGNAL only on a new weekly-close reclaim (volume ratio printed as a side note, not a condition), KNIFE-BUY only on a new knife-buy week (all three legs, knife-gated, first-completion), PAUSE only on a new Stage 4, QUIET otherwise.
+- A run prints KNIFE only on the first week of a new knife episode (gate first true), KNIFE-BUY only on a new knife-buy week (all three legs, knife-gated, first-completion), SIGNAL only on a new weekly-close reclaim outside a knife week, QUIET otherwise.
+- A reclaim inside a knife week never prints SIGNAL.
 - A mid-week run never alerts on the unfinished week.
-- The state file records the last alerted week per ticker, so a repeated run does not re-alert.
+- The state file records the last alerted week per ticker and the current knife episode's first week, so a repeated run does not re-alert.

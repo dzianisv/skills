@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Daily check for the alert-stocks-uptrend skill.
 
-Two signals, both evaluated on the latest COMPLETED week (Friday close)
+Three states, all evaluated on the latest COMPLETED week (Friday close)
 only. A mid-week poke is not a signal (Nov 9, 2026 SPY retest trap).
 
 1. BUY/RESUME (reclaim, backtested Dec 4, 2026, SPY 1993-2026 + QQQ
@@ -31,19 +31,24 @@ only. A mid-week poke is not a signal (Nov 9, 2026 SPY retest trap).
    is the first true out-of-sample test. ~1 signal per 2-3 years per
    ticker; a high-conviction tranche signal, not a routine entry.
 
-3. PAUSE: 30-week MA slope (10w) turning negative with price below the
-   MA (Weinstein Stage 4). The book's rule, not backtested here.
+3. KNIFE (added Dec 5, 2026): the knife gate first turns true — one
+   alert per knife episode. Buying the dip in a knife week wins the
+   strict outcome only 31.8% of the time across 5 indices (n=1,989);
+   a reclaim inside a knife is 26.7% (n=30) vs 50.4% ungated, so the
+   reclaim does NOT fire inside a knife. The old PAUSE (Stage 4) is
+   folded into KNIFE — Stage 4 is a subset of the knife gate.
 
 Usage:
   python3 check_uptrend.py [--tickers VOO QQQ] [--state PATH]
-Prints one line per ticker: SIGNAL | KNIFE-BUY | PAUSE | QUIET, with
+Prints one line per ticker: SIGNAL | KNIFE-BUY | KNIFE | QUIET, with
 close, 30-week MA, volume ratio and the knife legs. A week can fire
 both SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY and reclaim=true
-is printed. Exit 0 when the check ran; exit 1 when the data fetch
-failed (state untouched — never alert on stale data).
+is printed. Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET.
+Exit 0 when the check ran; exit 1 when the data fetch failed (state
+untouched — never alert on stale data).
 State: JSON at --state (default ~/.cache/alert-stocks-uptrend/state.json),
-per ticker the last alerted signal week, the last alerted knife week
-and the last stage.
+per ticker the last alerted signal week, the last alerted knife-buy
+week, the first week of the current knife episode, and the last stage.
 """
 import argparse
 import datetime
@@ -119,6 +124,10 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     dd = close / hi52 - 1
     knife_s = ((dd <= -0.10) | ((slope10_s < 0) & (close < ma30))).fillna(False)
     knife = bool(knife_s.iloc[-1])
+    dd_last = float(dd.iloc[-1])
+    knife_dd = bool(dd.iloc[-1] <= -0.10)
+    knife_ma = bool((slope10_s.iloc[-1] < 0)
+                    and (close.iloc[-1] < ma30.iloc[-1]))
 
     # Close location (round-9 convention: raw close vs raw High/Low).
     loc_w = loc_series(close_raw, w["high"], w["low"])
@@ -161,19 +170,29 @@ def check_ticker(ticker, state, vix_w, dxy_w):
         stage = "transition"
 
     tstate = state.get(ticker, {})
+    # Knife episode tracking: one KNIFE alert per episode. The episode
+    # starts the first week the gate turns true and ends when it turns
+    # false. A knife-buy inside an open episode reports KNIFE-BUY.
+    if knife:
+        is_new_knife = tstate.get("knife_start_week") is None
+        tstate["knife_start_week"] = tstate.get("knife_start_week") or week
+    else:
+        is_new_knife = False
+        tstate["knife_start_week"] = None
+    # A reclaim inside a knife is a fade (round 7: O1 26.7% gated vs
+    # 50.4% ungated) — it is not a signal and is not recorded. Outside
+    # a knife it is recorded even on a KNIFE-BUY week (message notes it).
+    prev_signal_week = tstate.get("last_signal_week")
+    if reclaim and not knife:
+        tstate["last_signal_week"] = week
     verdict = "QUIET"
     if knife_buy and tstate.get("last_knife_week") != week:
         verdict = "KNIFE-BUY"
         tstate["last_knife_week"] = week
-    if reclaim:
-        # Recorded even when the verdict is KNIFE-BUY; the message notes it.
-        if tstate.get("last_signal_week") != week:
-            tstate["last_signal_week"] = week
-        if verdict == "QUIET":
-            verdict = "SIGNAL"
-    if verdict == "QUIET" and stage == "stage-4" \
-            and tstate.get("last_stage") != "stage-4":
-        verdict = "PAUSE"
+    elif knife and is_new_knife:
+        verdict = "KNIFE"
+    elif reclaim and not knife and prev_signal_week != week:
+        verdict = "SIGNAL"
     tstate["last_stage"] = stage
     tstate["last_week"] = week
     state[ticker] = tstate
@@ -181,7 +200,8 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     print(f"{ticker} {week} close={last_close:.2f} ma30={last_ma:.2f} "
           f"slope10={slope10:+.1%} vol_ratio={vol_ratio:.2f} "
           f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
-          f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} knife={knife} "
+          f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
+          f"knife={knife} knife_dd={knife_dd} knife_ma={knife_ma} "
           f"reclaim={reclaim} {verdict}")
     return verdict
 
