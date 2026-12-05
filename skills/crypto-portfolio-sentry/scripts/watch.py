@@ -12,7 +12,7 @@ Quantitative checks, all keyless:
 
 1. CoinGecko simple/price (no key):
    GET https://api.coingecko.com/api/v3/simple/price
-       ?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,usd-coin,tether
+       ?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,usd-coin,tether,electronic-usd
        &vs_currencies=usd
    - USDC / USDT outside [0.98, 1.02] -> ALERT (depeg).
    - syrupUSDC / sUSDe down >2% vs yesterday's stored price -> ALERT
@@ -27,12 +27,11 @@ Quantitative checks, all keyless:
    - eUSD is Reserve Protocol Electronic Dollar (CoinGecko
      "electronic-usd"; the "eusd" id is an unrelated microcap —
      never use it; it once printed $0.00001 and faked a depeg).
+     Outside $0.98-$1.02 -> ALERT (depeg), same band as USDC/USDT.
      Its contract on Base is
-     0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4 (Merkl price $0.9984
-     as fallback) and the unified lister (scripts/positions.py)
-     reads its balance via eth_call; the news scan remains the peg
-     cover here. (Lybra eUSD is a different token — never confuse
-     them.)
+     0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4 and the unified lister
+     (scripts/positions.py) reads its balance via eth_call.
+     (Lybra eUSD is a different token — never confuse them.)
 
 2. Morpho vault share price (GraphQL, keyless; retires 2027-01-31,
    replacement: GET /v0/vaults-v1/{chain_id}:{address}/state):
@@ -101,7 +100,7 @@ import urllib.request
 COINGECKO_URL = (
     "https://api.coingecko.com/api/v3/simple/price"
     "?ids=syrupusdc,ethena-staked-usde,lido-staked-ether,ethereum,"
-    "usd-coin,tether&vs_currencies=usd"
+    "usd-coin,tether,electronic-usd&vs_currencies=usd"
 )
 DEFILLAMA_URL = (
     "https://coins.llama.fi/prices/current/"
@@ -125,6 +124,7 @@ UTILIZATION_WATCH = 0.90  # DefiAlerts threshold; printed, never alerted
 CHECKS = [
     ("usdc", "usd-coin", "USDC", "peg"),
     ("usdt", "tether", "USDT", "peg"),
+    ("eusd", "electronic-usd", "eUSD (Reserve)", "peg"),
     ("syrupusdc", "syrupusdc", "syrupUSDC (Maple)", "nav"),
     ("susde", "ethena-staked-usde", "sUSDe (Ethena)", "nav"),
     ("steth", "lido-staked-ether", "stETH (Lido)", "ratio"),
