@@ -569,6 +569,64 @@ skill. Note: the lister prices receipt tokens via CoinGecko/DeFiLlama
 (verified exact against tokentx nets) — it does NOT reprice via
 `convertToAssets`; the 4626 read adds the exit-gate flag only.
 
+## Loss + compensation reconciliation
+
+When a position is hit by a depeg, bad debt or exploit, the loss and
+any compensation are two legs of ONE event — recorded together, never
+separately, never netted silently. The Dec 5, 2026 Resolv USR case is
+the reference (full evidence: "Resolv USR loss (open)" in
+`pnl-history-5y-2026-12-05.md`).
+
+- **(a) A depeg / bad-debt loss is a realized exit row** — deposit
+  minus what actually came back on-chain, with the incident link
+  beside it. A loss is never invisible: if the position exited
+  (withdrawal tx, $0 recovered, burn of a worthless receipt token),
+  it gets an Exits-tab row like any profitable exit. If the position
+  is still open, it is NOT an exit row — see (d).
+- **(b) Merkl / compensation claims are income LINKED to the same
+  incident** — record the campaign name/reason (`resolv-compensation`)
+  and the incident beside the loss, with the claim date, or "unknown"
+  (the Merkl API carries no timestamps — never invent one). A
+  compensation is never booked as standalone profit and never netted
+  silently against the loss: show deposit, recovered, compensation
+  and net as separate figures.
+- **(c) The P&L total always shows exits + compensation − losses in
+  one table.** Realized exits, Merkl/compensation income, and open
+  (unrealized) losses are three separate lines; the grand total states
+  which basis it uses (cash-realized vs marked-to-zero on a stuck
+  position). Never publish a single "total" that mixes a realized
+  exit with a paper value.
+- **(d) STUCK state: balance > 0 but withdrawable = 0** (or APY 0%
+  with a balance) → flag STUCK, unrealized, not realized, not lost,
+  with an escalation note (who to contact — curator / protocol).
+  A stuck position's paper value is NOT live value: in Morpho,
+  dead-market loans stay counted at face value in totalAssets, so a
+  vault can print a healthy share price while nothing is withdrawable
+  (exmUSDC, Dec 5, 2026: share price 1.0415 at deposit → 1.0648 now,
+  withdrawable_assets 0, maxWithdraw 0 — the Resolv loss never hit
+  the price, it presents as illiquidity). Never count a stuck
+  position's paper value in a portfolio total without labelling it
+  stuck.
+- **(e) Merkl: claimed totals split by campaign.** The Merkl section
+  of any P&L report lists claimed amounts per campaign/reason, with
+  the Resolv compensation ($5,110.46 USDC, L3 Base, fully claimed)
+  linked to the exmUSDC Resolv loss — not lumped into generic
+  "rewards". Claimed totals go in a NOTES line, not rows (claimed
+  tokens already sit in the wallet balances — see the Merkl bullet
+  above). Claimable is `amount − claimed` per token per chain,
+  compared in raw integer units; `pending` is not claimable.
+
+**Worked example (Resolv USR, Mar 22, 2026):** L3's ExtraFi XLend
+USDC vault (`0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e`, Base) —
+deposit $10,000.00, 2025-10-24 (tx `0xdd8516c9…`, 9,601.44 shares);
+Mar 22 the vault's USR/USDC market died (Gauntlet removed it Mar 31);
+compensation $5,110.46 USDC claimed via Merkl (`resolv-compensation`,
+fully claimed, re-verified live Dec 5, 2026); position still open and
+STUCK (paper $10,224, withdrawable 0). Cash basis if the stuck
+position returns $0: −$4,889.54; user basis on the $10,600 snapshot
+value: −$5,489.54. No Exits-tab row until it exits — the missing leg
+is the exit itself.
+
 ### Trade history (1inch)
 
 The owner's BTC/ETH buys go through his own wallets via 1inch, and
