@@ -63,6 +63,7 @@ The alert fires once per knife episode, on the week the gate first turns true. M
 6. **No private data in this skill:** no holdings, no position sizes, no account ids.
 7. **Knife-buy is evaluated exactly as backtested.** Same-week AND of the three legs, knife-gated at the signal week, first-completion only on the VIX fade. Never fire on a mid-week reading, never fire twice on one falling-VIX run, never alert on the VIX fade alone (48.0% on the strict outcome) or on location or the dollar alone.
 8. **The knife gate excludes the reclaim, and KNIFE-BUY outranks KNIFE.** Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET. One KNIFE alert per knife episode (state tracks the episode's first week); a knife-buy week inside an open episode reports KNIFE-BUY, not KNIFE.
+9. **Provisional week: never alert on it.** If the latest Friday's price is not published yet (Close NaN in Yahoo — the row exists but the price is missing), the weekly bar silently reuses the prior day's close. The script reports the would-be verdict as PROVISIONAL and never alerts on it or touches state; the alert fires when the week completes. Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes while Dec 4 Close was NaN.
 
 ## Running the check
 
@@ -70,11 +71,12 @@ The alert fires once per knife episode, on the week the gate first turns true. M
 ~/workspace/.stocks-venv/bin/python scripts/check_uptrend.py [--tickers VOO QQQ] [--state PATH]
 ```
 
-Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, or `QUIET`, with close, 30-week MA, volume ratio, and the knife legs (VIX last week → this week, close location, DXY spread, drawdown, knife-gate state and which branch fired). Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife-buy week, the first week of the current knife episode, and the last stage. The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
+Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, or `QUIET`, with close, 30-week MA, volume ratio, and the knife legs (VIX last week → this week, close location, DXY spread, drawdown, knife-gate state and which branch fired). A `PROVISIONAL` tag means the latest Friday price is missing — no alert, no state change. Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife-buy week, the first week of the current knife episode, and the last stage. The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
 
 ## Done when
 
 - A run prints KNIFE only on the first week of a new knife episode (gate first true), KNIFE-BUY only on a new knife-buy week (all three legs, knife-gated, first-completion), SIGNAL only on a new weekly-close reclaim outside a knife week, QUIET otherwise.
 - A reclaim inside a knife week never prints SIGNAL.
+- A run on a provisional week (latest Friday price missing) prints PROVISIONAL, returns QUIET and leaves the state file untouched.
 - A mid-week run never alerts on the unfinished week.
 - The state file records the last alerted week per ticker and the current knife episode's first week, so a repeated run does not re-alert.

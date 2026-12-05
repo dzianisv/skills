@@ -38,12 +38,20 @@ only. A mid-week poke is not a signal (Nov 9, 2026 SPY retest trap).
    reclaim does NOT fire inside a knife. The old PAUSE (Stage 4) is
    folded into KNIFE — Stage 4 is a subset of the knife gate.
 
+   Provisional weeks: if Yahoo has not published the latest Friday's
+   price yet (the day's Close is NaN), the weekly bar silently reuses
+   the prior day's close. The script reports the would-be verdict as
+   PROVISIONAL, returns QUIET and leaves state untouched — the alert
+   fires when the week completes.
+
 Usage:
   python3 check_uptrend.py [--tickers VOO QQQ] [--state PATH]
 Prints one line per ticker: SIGNAL | KNIFE-BUY | KNIFE | QUIET, with
-close, 30-week MA, volume ratio and the knife legs. A week can fire
-both SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY and reclaim=true
-is printed. Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET.
+close, 30-week MA, volume ratio and the knife legs. A PROVISIONAL tag
+means the latest Friday price is missing — no alert, no state change.
+A week can fire both SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY
+and reclaim=true is printed. Verdict precedence: KNIFE-BUY > KNIFE >
+SIGNAL > QUIET.
 Exit 0 when the check ran; exit 1 when the data fetch failed (state
 untouched — never alert on stale data).
 State: JSON at --state (default ~/.cache/alert-stocks-uptrend/state.json),
@@ -173,36 +181,47 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     # Knife episode tracking: one KNIFE alert per episode. The episode
     # starts the first week the gate turns true and ends when it turns
     # false. A knife-buy inside an open episode reports KNIFE-BUY.
-    if knife:
-        is_new_knife = tstate.get("knife_start_week") is None
-        tstate["knife_start_week"] = tstate.get("knife_start_week") or week
-    else:
-        is_new_knife = False
-        tstate["knife_start_week"] = None
+    # PROVISIONAL week: Yahoo has a row for the latest day (volume) but
+    # no price yet (Close NaN) — e.g. Saturday morning before Friday's
+    # bar is published. The weekly bar then silently reuses the prior
+    # day's close, so the week must never fire an alert or touch state.
+    # Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes ($672.16)
+    # while Dec 4 Close was NaN. A holiday Friday has no row at all, so
+    # this only triggers on a missing price, not on a holiday.
+    provisional = bool(pd.isna(daily["Close"].iloc[-1]))
+    is_new_knife = knife and tstate.get("knife_start_week") is None
     # A reclaim inside a knife is a fade (round 7: O1 26.7% gated vs
     # 50.4% ungated) — it is not a signal and is not recorded. Outside
     # a knife it is recorded even on a KNIFE-BUY week (message notes it).
     prev_signal_week = tstate.get("last_signal_week")
-    if reclaim and not knife:
-        tstate["last_signal_week"] = week
     verdict = "QUIET"
     if knife_buy and tstate.get("last_knife_week") != week:
         verdict = "KNIFE-BUY"
-        tstate["last_knife_week"] = week
     elif knife and is_new_knife:
         verdict = "KNIFE"
     elif reclaim and not knife and prev_signal_week != week:
         verdict = "SIGNAL"
+    line = (f"{ticker} {week} close={last_close:.2f} ma30={last_ma:.2f} "
+            f"slope10={slope10:+.1%} vol_ratio={vol_ratio:.2f} "
+            f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
+            f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
+            f"knife={knife} knife_dd={knife_dd} knife_ma={knife_ma} "
+            f"reclaim={reclaim} {verdict}")
+    if provisional:
+        print(line + " PROVISIONAL (latest Friday price not published yet)")
+        return "QUIET"
+    if knife:
+        tstate["knife_start_week"] = tstate.get("knife_start_week") or week
+    else:
+        tstate["knife_start_week"] = None
+    if reclaim and not knife:
+        tstate["last_signal_week"] = week
+    if verdict == "KNIFE-BUY":
+        tstate["last_knife_week"] = week
     tstate["last_stage"] = stage
     tstate["last_week"] = week
     state[ticker] = tstate
-
-    print(f"{ticker} {week} close={last_close:.2f} ma30={last_ma:.2f} "
-          f"slope10={slope10:+.1%} vol_ratio={vol_ratio:.2f} "
-          f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
-          f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
-          f"knife={knife} knife_dd={knife_dd} knife_ma={knife_ma} "
-          f"reclaim={reclaim} {verdict}")
+    print(line)
     return verdict
 
 
