@@ -207,6 +207,18 @@ MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
 MORPHO_CHAINS = [1, 8453, 42161, 10, 137]
 HYPERLIQUID_INFO = "https://api.hyperliquid.xyz/info"
 MERKL_CHAINS = [1, 8453, 42161, 10, 137]
+# Merkl compensation -> position link (Dec 5, 2026): a payout whose
+# breakdown `reason` is a known compensation campaign is shown on the
+# row of the position it compensates, so the loss and its compensation
+# stay visible together in the daily table. Only reasons with an
+# identifiable position are linked — anything else stays in the
+# generic claimed NOTES line.
+# reason -> (vault address, incident label, display name)
+MERKL_COMPENSATION_LINKS = {
+    "resolv-compensation": (
+        "0x23479229e52ab6aad312d0b03df9f33b46753b5e",
+        "Resolv loss (open)", "Resolv"),
+}
 RABBY_URL = "https://api.rabby.io/v1/user/token_list?id={}&is_all=true"
 
 TONAPI = "https://tonapi.io/v2"
@@ -1189,6 +1201,7 @@ class Lister:
         # double-counting the total — claimed tokens already sit in
         # the wallet balances.
         claimed_by_sym = {}
+        claimed_by_reason = {}
         for chain_id in MERKL_CHAINS:
             try:
                 # /v4/users/<addr>/rewards — the /v4/rewards?user=
@@ -1223,6 +1236,23 @@ class Lister:
                         claimed if sym == "USDC" else None)
                     if claimed_usd:
                         claimed_by_sym[sym] = (claimed_by_sym.get(sym) or 0) + claimed_usd
+                    # Breakdown reasons: a compensation campaign
+                    # (e.g. `resolv-compensation`) is identified here,
+                    # not at the top level — the top level only carries
+                    # the token totals.
+                    for b in (r.get("breakdowns") or []):
+                        reason = b.get("reason")
+                        if not reason:
+                            continue
+                        try:
+                            b_claimed = int(b.get("claimed") or 0) / dec
+                        except (TypeError, ValueError):
+                            b_claimed = float(b.get("claimed") or 0) / dec
+                        b_usd = (b_claimed * price) if price else (
+                            b_claimed if sym == "USDC" else None)
+                        if b_usd:
+                            claimed_by_reason[reason] = (
+                                claimed_by_reason.get(reason) or 0) + b_usd
                     if raw - raw_claimed <= 0:
                         continue
                     amount = (raw - raw_claimed) / dec
@@ -1243,6 +1273,25 @@ class Lister:
                 f"Merkl {wallet[:6]}…{wallet[-4:]}: ${claimed_total:,.2f} "
                 f"already claimed ({parts}) — not counted in the total; "
                 f"only the still-claimable remainder is listed above.")
+        # Link compensation payouts to their position rows: the loss
+        # and its compensation stay visible together in the table.
+        # Only linked when this wallet actually holds the vault row —
+        # no invented links. check_merkl runs after check_morpho, so
+        # the row already exists; compute_risk keeps a pre-set risk.
+        for reason, (vault, incident, name) in MERKL_COMPENSATION_LINKS.items():
+            amt = claimed_by_reason.get(reason)
+            if not amt:
+                continue
+            for row in self.rows:
+                if row["wallet"] != wallet:
+                    continue
+                if (row["ctx"].get("vault") or "").lower() != vault.lower():
+                    continue
+                note = (f"Merkl {name} compensation ${amt:,.2f} claimed "
+                        f"— see {incident}")
+                row["risk"] = ((row["risk"] + "; " + note)
+                               if row["risk"] else note)
+                break
 
     # ---------- TON ----------
 

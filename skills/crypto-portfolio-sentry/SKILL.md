@@ -335,6 +335,14 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   claimable — ignore it. Claimed totals go in a NOTES line, not
   rows, so they stay visible without double-counting the total
   (claimed tokens already sit in the wallet balances).
+- **Merkl compensation links to its position row (Dec 5):** a payout
+  whose breakdown `reason` is a known compensation campaign
+  (`resolv-compensation` → L3's exmUSDC vault `0x2347…`) is shown
+  on that row's risk column (`Merkl Resolv compensation $5,110.46
+  claimed — see Resolv loss (open)`), so the loss and its
+  compensation stay visible together in the table. Only reasons
+  with an identifiable position are linked; the rest stays in the
+  generic claimed NOTES line.
 - **Solend reserve mint:** bytes 42..74 of the reserve account's
   raw data (base64). `getAccountInfo` with `encoding=jsonParsed`
   does not parse Solend-owned accounts — it returns a base64
