@@ -52,27 +52,27 @@ Two hourly signals, both from public APIs, no keys. Either one fires an alert �
 
 The hourly signal must NOT fire while a knife is forming (daily warning run active) or confirmed (weekly knife episode active). The script prints `suppressed: inside knife episode` (or `suppressed: inside daily warning run`) instead, sends nothing, and does NOT set the alerted flags — the streak keeps counting, so the signal can fire when the knife ends. When the knife ends (interest fires or the gate clears), hourly signals resume. **The live rule itself is unchanged** — `ALERT_STREAK` is still 3 and the volume baseline is still 24h (`[-26:-2]`). Do NOT apply the premium 24h streak or the 20h volume baseline (still pending user approval — see PENDING below).
 
-### Streak → P(uptrend) table (round-1 backtest, Dec 4, 2026, ≥N counting)
+### Streak → P(uptrend) table (validated ≥N recompute, Dec 5, 2026)
 
-Strict 72h continuation = no new low within 72h AND close at +72h above that hour's close; ≥N counting — every hour where the current premium streak is ≥ N hours is scored (not first completions).
+Strict 72h continuation = no new low within 72h AND close at +72h above that hour's close; ≥N counting — every hour where the current premium streak is ≥ N hours is scored (not first completions). Pooled main + holdout windows.
 
 | Streak | P(uptrend) | n |
 |---|---|---|
-| 1h | n/d | — |
-| 2h | n/d | — |
-| 3h | 49% | 147 |
-| 4h | n/d | — |
-| 6h | 52% | 93 |
-| 12h | 53% | 53 |
-| 24h | 66% | 29 |
-| 36h | n/d | — |
-| 48h | n/d | — |
+| 1h | 47.5% | 3720 |
+| 2h | 48.0% | 3445 |
+| 3h | 48.0% | 3247 |
+| 4h | 48.1% | 3088 |
+| 6h | 48.0% | 2839 |
+| 12h | 47.6% | 2324 |
+| 24h | 45.0% | 1714 |
+| 36h | 44.6% | 1335 |
+| 48h | 43.0% | 1083 |
 
-1h/2h/4h/36h/48h are n/d: round-1's script was never saved, so its exact counting cannot be re-run. The four known rows are the documented round-1 anchors (main windows). Honest caveat: a from-scratch reimplementation that reproduces the verified round-2 first-completion table exactly (episode-start-minimum low reference, all six rows within ±2pp) does NOT reproduce these anchors — it gives a flat ≥N curve, ~46–48% pooled for 1–12h and falling after 24h (24h 45.0% pooled vs the 66% anchor). So the growth in this table (49% → 66%) is not independently confirmed. The 24h anchor rests on n=29 only — always print n alongside %.
+Validated: the same low reference (episode-start minimum) reproduces the verified round-2 first-completion table within ±2pp on all six rows (pooled: 3h 45.9% vs 45.8%, 6h 47.7% vs 48.2%, 12h 52.2% vs 50.7%, 24h 57.9% vs 58.5%, 36h 46.2% vs 48.1%, 48h 43.8% vs 43.8%). **The curve is flat: streak length does not lift P(uptrend)** — ~48% at 1–12h, slightly falling after 24h. The old round-1 anchors that rose with streak length were unreproducible and are struck. Always print n alongside %.
 
 ### Alert format
 
-Every alert — premium or volume — reads: the premium value, the streak in hours, the P(uptrend) at that streak (% with n), and the full table above. For a streak without its own row the nearest lower row is shown and labelled as such; for streaks 1–2h the probability is n/d. Volume alerts show the same table with the current premium streak's probability as context. The script prints the table on every run (run log), with the current streak's row marked.
+Every alert — premium or volume — reads: the premium value, the streak in hours, the P(uptrend) at that streak (% with n), and the full table above. For a streak without its own row the nearest lower row is shown and labelled as such. Volume alerts show the same table with the current premium streak's probability as context. The script prints the table on every run (run log), with the current streak's row marked.
 
 Alerts go to BOTH channels: Telegram (the script's own notify) AND the Crypto chat (the hourly job posts the alert text there too). Clean runs stay silent in both channels.
 
@@ -80,7 +80,7 @@ Alerts go to BOTH channels: Telegram (the script's own notify) AND the Crypto ch
 
 Strict reversal = no new low within 72h AND close at +72h above the signal close. Episodes: Mar 2020, May–Jun 2021, Jun 2022, Nov 2022 (FTX), Aug 2024, plus 3 holdout windows. The 75% bar counts only with 20+ cases AND per episode separately, with holdout validation.
 
-- **No hourly rule reaches 75%.** Best validated (round 2, first-completion): **Coinbase premium > 0 for 24 consecutive hours, 62% main (13/21) / 55% holdout (11/20) / 59% pooled (24/41).** The round-1 ≥N curve rises with streak length (3h 49% → 24h 66%), but round-1's exact counting is lost and a validated reimplementation does not reproduce it (see the table caveat above) — treat the rise as unconfirmed, not as proof.
+- **No hourly rule reaches 75%.** Best validated (round 2, first-completion): **Coinbase premium > 0 for 24 consecutive hours, 62% main (13/21) / 55% holdout (11/20) / 59% pooled (24/41).** The validated ≥N curve is flat: streak length does not lift P(uptrend) (~48% at 1–12h, 45.0% at 24h, 43.0% at 48h). The round-1 anchors that rose with streak length were unreproducible and are struck.
 - Premium 3h (the live rule): 46% main / 46% holdout — a coin flip, kept because it is fast, not because it is accurate.
 - Volume 2×, 2 consecutive hours: 53% / 53% — the only volume variant consistent across main and holdout, but 53%, not 75%.
 - Premium AND volume together is worse than premium alone (3h prem + volume 43%).
