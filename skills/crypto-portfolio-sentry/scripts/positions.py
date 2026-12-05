@@ -1139,6 +1139,15 @@ class Lister:
             self.notes.append(f"Hyperliquid vaults {wallet[:10]}… failed: {e}")
 
     def check_merkl(self, wallet):
+        # Claimable is amount − claimed, per token per chain (Dec 5
+        # fix: the cumulative `amount` field alone overstated L3 by
+        # ~$5,549 — it had already claimed everything in full).
+        # `pending` is earned-but-not-yet-in-a-Merkle-root, NOT
+        # claimable, and is ignored. Claimed totals are kept as a
+        # NOTES line (not rows) so they stay visible without
+        # double-counting the total — claimed tokens already sit in
+        # the wallet balances.
+        claimed_by_sym = {}
         for chain_id in MERKL_CHAINS:
             try:
                 # /v4/users/<addr>/rewards — the /v4/rewards?user=
@@ -1154,21 +1163,45 @@ class Lister:
                 chain_name = {1: "ethereum", 8453: "base", 42161: "arbitrum",
                               10: "optimism", 137: "polygon"}.get(chain, str(chain))
                 for r in (ch.get("rewards") or []):
-                    # amount is RAW units — divide by the token's
-                    # decimals (Dec 4 bug: multiplying the raw amount
-                    # by the price printed $292 trillion of eUSD).
-                    amount = float(r.get("amount") or 0) / 10 ** int(
-                        (r.get("token") or {}).get("decimals") or 18)
-                    if amount <= 0:
-                        continue
+                    # amount/claimed are RAW units — divide by the
+                    # token's decimals (Dec 4 bug: multiplying the raw
+                    # amount by the price printed $292 trillion of
+                    # eUSD). Compare in raw integer units so a fully
+                    # claimed reward is exactly zero, not float dust.
+                    dec = 10 ** int((r.get("token") or {}).get("decimals") or 18)
+                    try:
+                        raw = int(r.get("amount") or 0)
+                        raw_claimed = int(r.get("claimed") or 0)
+                    except (TypeError, ValueError):
+                        raw = int(float(r.get("amount") or 0))
+                        raw_claimed = int(float(r.get("claimed") or 0))
                     sym = r.get("token", {}).get("symbol")
                     price = r.get("token", {}).get("price")
+                    claimed = raw_claimed / dec
+                    claimed_usd = (claimed * price) if price else (
+                        claimed if sym == "USDC" else None)
+                    if claimed_usd:
+                        claimed_by_sym[sym] = (claimed_by_sym.get(sym) or 0) + claimed_usd
+                    if raw - raw_claimed <= 0:
+                        continue
+                    amount = (raw - raw_claimed) / dec
                     usd = (amount * price) if price else None
                     if usd is None:
                         if sym == "USDC":
                             usd = amount
                     self.add(wallet, chain_name, "Merkl", "claimable rewards",
-                             sym, amount, usd, None)
+                             sym, amount, usd, None,
+                             ctx={"claimed": claimed,
+                                  "claimed_usd": claimed_usd})
+        claimed_total = sum(claimed_by_sym.values())
+        if claimed_total > 0:
+            parts = ", ".join(f"{s} ${v:,.2f}"
+                              for s, v in sorted(claimed_by_sym.items())
+                              if v > 0.005)
+            self.notes.append(
+                f"Merkl {wallet[:6]}…{wallet[-4:]}: ${claimed_total:,.2f} "
+                f"already claimed ({parts}) — not counted in the total; "
+                f"only the still-claimable remainder is listed above.")
 
     # ---------- TON ----------
 

@@ -326,6 +326,15 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 - **Merkl amounts are raw units:** divide by the token's
   `decimals` before multiplying by the price. Multiplying the raw
   amount printed $292 trillion of eUSD on the first run.
+- **Merkl claimable is amount − claimed (Dec 5 fix):** `amount`
+  is the CUMULATIVE allocation, not what's left — the Dec 4 read
+  printed ~$5,596 claimable when L3 had already claimed ~$5,549
+  in full and only L1's eUSD 48.19 (~$48) was still claimable.
+  Compare in raw integer units (a fully claimed reward is exactly
+  zero). `pending` is earned-but-not-yet-in-a-Merkle-root, NOT
+  claimable — ignore it. Claimed totals go in a NOTES line, not
+  rows, so they stay visible without double-counting the total
+  (claimed tokens already sit in the wallet balances).
 - **Solend reserve mint:** bytes 42..74 of the reserve account's
   raw data (base64). `getAccountInfo` with `encoding=jsonParsed`
   does not parse Solend-owned accounts — it returns a base64
