@@ -16,6 +16,13 @@ Two signals, both from public APIs, no keys:
    closed up (close > open). One alert per episode: the flag resets
    when the condition clears.
 
+Every alert carries the premium-streak -> P(uptrend) table (STREAK_TABLE
+below, round-2 backtest, Dec 4, 2026): the premium value, the streak in
+hours, the P(uptrend) at that streak (pooled %, with n), and the full
+table. The table is also printed on every run, with the current streak's
+row marked. Volume alerts show the same table with the current premium
+streak's probability as context.
+
 The script is the only alerter. On ALERT it sends a Telegram message
 itself, using the notifier configured in the state file:
 
@@ -56,6 +63,33 @@ BINANCE_KLINES = (
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-crypto-uptrend/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
+
+# P(uptrend) by premium-streak length — round-2 backtest (Dec 4, 2026).
+# Strict 72h continuation = no new low within 72h AND close at +72h above
+# the signal close; pooled main + holdout windows; first-completion
+# counting (a streak counts once, at the hour it first reaches N).
+# Full table + method:
+#   ~/workspace/goals/smart-money-lynch-watchlist/hidden_files/
+#   uptrend-backtest-crypto-2026-12-04.md
+# Rows: streak hours -> (P(uptrend) %, hits, n) or None (n/d).
+# 1h/2h/4h are n/d: the round-2 run's exact data/method is not recoverable
+# from surviving artifacts (its script and /tmp cache are gone), and a
+# from-scratch reimplementation with the documented method does NOT
+# reproduce the verified 3/6/12/24/36/48h rows — so no numbers are invented
+# for the missing rows. See compute_prem_streaks_124.py in the same dir
+# for the failed-validation record.
+# Note n collapses past 24h; 36h/48h are thin — always print n with %.
+STREAK_TABLE = {
+    1: None,
+    2: None,
+    3: (46, 77, 168),
+    4: None,
+    6: (48, 53, 110),
+    12: (51, 35, 69),
+    24: (59, 24, 41),
+    36: (48, 13, 27),
+    48: (44, 7, 16),
+}
 
 
 def fetch_json(url):
@@ -112,6 +146,55 @@ def notify(state, text):
     return f"SENT: {r.stdout.strip()}"
 
 
+def prob_for_streak(streak):
+    """(pct, hits, n, row_hours) for the largest table row <= streak with a
+    known value, or (None, None, None, None) when no row applies."""
+    best = None
+    for hours in sorted(STREAK_TABLE):
+        if hours <= streak and STREAK_TABLE[hours] is not None:
+            best = hours
+    if best is None:
+        return None, None, None, None
+    pct, hits, n = STREAK_TABLE[best]
+    return pct, hits, n, best
+
+
+def prob_line(streak):
+    """One line stating P(uptrend) at the current premium streak."""
+    pct, hits, n, row = prob_for_streak(streak)
+    if pct is None:
+        return (
+            f"P(uptrend) при стрике {streak}ч: n/d "
+            f"(в round-2 для {streak}ч не посчитано)"
+        )
+    if row == streak:
+        return f"P(uptrend) при стрике {streak}ч: {pct}% (n={n}, round-2)"
+    return (
+        f"P(uptrend) при стрике {streak}ч: {pct}% "
+        f"(ближайшая строка {row}ч, n={n}, round-2)"
+    )
+
+
+def table_text(streak):
+    """The streak -> P(uptrend) table, with the current streak's row marked."""
+    mark = None
+    if streak in STREAK_TABLE:
+        mark = streak
+    else:
+        _, _, _, mark = prob_for_streak(streak)
+    lines = ["Вероятность разворота вверх за 72ч (round-2, pooled, строгий критерий):"]
+    cells = []
+    for hours in sorted(STREAK_TABLE):
+        v = STREAK_TABLE[hours]
+        cell = f"{hours}ч: " + (f"{v[0]}% (n={v[2]})" if v else "n/d")
+        if hours == mark:
+            cell += " <— сейчас"
+        cells.append(cell)
+    for i in range(0, len(cells), 3):
+        lines.append(" | ".join(cells[i:i + 3]))
+    return "\n".join(lines)
+
+
 def check_volume():
     """Returns (fired, detail_ru) or (None, error)."""
     try:
@@ -163,13 +246,18 @@ def main():
         state["alerted"] = False
 
     streak = state["consecutive"]
+    alerted_this_run = False
     if streak >= ALERT_STREAK and not state["alerted"]:
         state["alerted"] = True
+        alerted_this_run = True
         vals = ", ".join(f"{p:+.3f}%" for p in state["last_premiums"])
         alert = (
             f"ALERT: PREMIUM — Coinbase premium в плюсе {streak} часа подряд "
             f"({vals}) — капитал США заходит в BTC. "
-            f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f}."
+            f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f} "
+            f"(премия {premium:+.3f}%).\n"
+            f"{prob_line(streak)}\n"
+            f"{table_text(streak)}"
         )
         print(alert)
         print(notify(state, alert))
@@ -185,7 +273,13 @@ def main():
         print(f"VOLUME ERROR: {detail}")
     elif fired and not state["volume_alerted"]:
         state["volume_alerted"] = True
-        alert = f"ALERT: BUY VOLUME — большие объёмы покупок на Binance: {detail}."
+        alerted_this_run = True
+        alert = (
+            f"ALERT: BUY VOLUME — большие объёмы покупок на Binance: {detail}.\n"
+            f"Контекст — премия сейчас {premium:+.3f}%, стрик {streak}ч. "
+            f"{prob_line(streak)}\n"
+            f"{table_text(streak)}"
+        )
         print(alert)
         print(notify(state, alert))
     elif fired:
@@ -193,6 +287,9 @@ def main():
     else:
         state["volume_alerted"] = False
         print(f"VOLUME OK: {detail}.")
+
+    if not alerted_this_run:
+        print(table_text(streak))
 
     if args.test_notify:
         print(notify(
