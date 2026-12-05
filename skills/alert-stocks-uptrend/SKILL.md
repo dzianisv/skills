@@ -9,6 +9,8 @@ description: Alert when VOO or QQQ enters a falling knife (a dip, but don't buy)
 
 <goal>Alert in chat only when a ticker ENTERS a falling knife (don't buy the dip), when the knife ends and interest returns (knife-buy), or when it reclaims the 30-week MA outside a knife. Silent every other day.</goal>
 
+Short published backtest (numbers, charts, data sources, where every threshold comes from): `workspace/goals/smart-money-lynch-watchlist/files/knife-buy-backtest.md`.
+
 ## The rule (backtested Dec 4, 2026)
 
 Weekly data, SPY 1993–2026 and QQQ 1999–2026 (Yahoo Finance, adjusted close). Outcome "uptrend follows" = no new low below the signal week's low in the next 4 weeks AND close 4 weeks later above the signal week's close.
