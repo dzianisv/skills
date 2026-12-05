@@ -130,6 +130,73 @@ GraphQL). Addresses come from the command line only and are never
 stored. Use it when a new wallet appears and the owner wants to
 know whether it holds a watched vault.
 
+### Maple credit check (scripts/maple_check.py)
+
+```bash
+python3 scripts/maple_check.py [--state PATH] [--backtest]
+```
+
+Daily loan-book health for the syrup pools — the look inside Maple
+that watch.py cannot do (it only sees prices and NAVs). One keyless
+GraphQL call, stdlib only, print-only WARN lines (no Telegram — the
+cron reads the output and decides delivery).
+
+Exact query:
+
+```
+POST https://api.maple.finance/v2/graphql
+{ syrupGlobals { collateralRatio collateralValue loansValue apy
+                 aumTimeSeries(range: WEEK) { loansUsd collateralUsd } } }
+```
+
+Field scales (verified live Dec 5, 2026): collateralRatio is percent
+x 1e6 (136121813 -> 136.12%); collateralValue / loansValue are USD x
+1e6; apy is a fraction x 1e30, so percent = raw / 1e28 (5.11%).
+Schema quirks found by probing (introspection is disabled): `spotApy`
+does not exist — the APY field is `apy`; `aumTimeSeries` is nested
+under `syrupGlobals` and REQUIRES `range: TimeRange!` (WEEK = last 7
+daily points); `AumTimePoint` has no `date` field (points are ordered
+oldest to newest); `assetsUsd` in the series jumps erratically and is
+not used. The series ratio (collateral/loans per point) sits on a
+different perimeter from `syrupGlobals.collateralRatio` (117-126% vs
+136% on Dec 5) — use the series for 7-day DELTAS only, never mix the
+levels.
+
+Thresholds (all WARN, never auto-alert):
+- (a) collateralRatio < 150%. Observed: 148.35% (May 18, Yearn),
+  152.47% (Nov 13), 151.6% (Nov 16), ~153.9% (Nov 26, LlamaRisk/TID).
+  150% sits just below the November range. (Yearn's own monitor uses
+  a looser 140% line.) Live Dec 5: 136.12% — already below the line.
+- (b) series ratio down >3pp in 7 days. Nov 13-26 it moved +1.4pp
+  over 13 days; a 3pp weekly drop is outside that. Live week Dec 5:
+  -7.6pp — fires.
+- (c) series loansUsd down >10% in 7 days (deposit flight).
+  Reference case: pool assets $856M -> $615M (-28%) Nov 19-26, 2026.
+  Live week Dec 5: -10.7% — fires.
+- (d) syrupUSDC NAV up <0.05% in 7 days (CoinGecko market_chart)
+  while apy >4% (yield not accruing). At ~5% APY the healthy weekly
+  rise is ~0.096% (5.11/52) — the live week printed +0.095%, so a
+  literal 0.1% line would false-fire on a healthy week; the line is
+  half the expected accrual.
+
+State: `~/.cache/crypto-portfolio-sentry/maple_state.json` (daily
+snapshot log, 30 days). Exit 0 on a good read even with warnings, 1
+on a Maple fetch failure (state untouched). A failed CoinGecko fetch
+only skips check (d). `--backtest` runs the checks on the published
+Nov 2026 reference points (must be ALL PASS).
+
+Cannot see (stays a periodic agent deep-dive, triggered by these
+warnings or monthly): borrower identities, the affiliated-wallet share
+of loans (Nov 2026 Bitquery: 70% to Maple-affiliated wallets at 2.7%
+vs 7% market), loan rates, borrower concentration (top-3 = 66% of the
+book, Nov 26), per-loan margin-call distance (two XRP loans at
+~136-139% coverage, 2-4% from margin call). No public endpoint
+exposes them — they need on-chain tracing and third-party assessments
+(Bitquery, LlamaRisk, TID). Note: (b)/(c) can fire in a broad crypto
+selloff (collateral prices falling) — a firing means "look at the
+book", not "money is lost"; check whether the driver is prices or
+loan-book shrinkage.
+
 ## Unified listing (scripts/positions.py)
 
 The common listing logic: one script, every wallet, every chain —
@@ -533,6 +600,11 @@ in this order. `scripts/news.py` fetches all of them and prints the
 items that smell like a broken story; the agent then reads the
 matches and decides.
 
+The news scan already covers Maple incident stories — the Nov 20-23,
+2026 Bitquery self-lending story ran before this daily cron existed
+(Dec 4), which is why it was missed then; going forward the Google
+News RSS + Protos feeds above catch that class of story.
+
 ### Sources (all keyless, verified by fetching 2026-12-04)
 
 1. **Google News RSS** — one search URL per protocol (primary feed):
@@ -570,11 +642,11 @@ matches and decides.
 ### scripts/news.py
 
 ```bash
-python3 scripts/news.py [--hours 24]
+python3 scripts/news.py [--hours 720]
 ```
 
 Fetches every feed above, keeps items from the last `--hours` hours
-(default 24), and prints the ones whose title/description contains
+(default 720 — 30 days), and prints the ones whose title/description contains
 an incident word: hack, exploit, default, depeg, bad debt, pause,
 freeze, investigation, withdrawal, liquidation, insolvency, breach,
 attack, vulnerability, halt, suspend, shortfall, loss. For the
@@ -589,6 +661,18 @@ DEX pause stories (Nov 26–29) and nothing else; the hacks matcher
 was verified over 3.5 years to catch "LeadBlock's Morpho Blue
 Market" (Oct 2024) and "Fluid Lending" (May 2026) and none of the
 three trap names.
+
+**Window (Dec 5, 2026): the daily scan covers the last 30 days.**
+RSS feeds only return what they still carry — verified Dec 5, 2026:
+a 720h run surfaced the Fluid DEX-pause stories (Nov 26–29) but NOT
+the Maple self-lending stories (Nov 20–23), so the effective RSS
+reach is ~7–10 days, not 30. The DeFiLlama hacks feed is
+full-history, so the month window works fully there. For a true
+30-day context the agent also runs the browser.search queries
+(source 5 above) as a monthly sweep. **Dedup:** with a 30-day window
+the same items resurface every day — check the recent daily logs
+(`~/memory/YYYY-MM-DD.md`) and alert only on items not already
+reported; already-covered items are context only, never re-alerted.
 
 ### Judgment — alert vs no alert
 
