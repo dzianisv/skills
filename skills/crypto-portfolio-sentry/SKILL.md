@@ -469,6 +469,14 @@ is blocked (RPC 403 etc.), the user's statement stands and the row
 is marked "balance unverified, user reports withdrawn", never
 reverted to the old figure.
 
+**Name wallet + chain on every zero (Dec 6, 2026):** never report
+"USDC zero" / "wallet empty" without the wallet label AND chain in
+the same sentence. Dec 6 the user heard "USDC zero" ~five times
+(L3 Ethereum, Maple withdrawal still queued) while his app showed
+B3 USDC $8,643.49 — unnamed zeros read as missing money and cost a
+correction round. Same for any balance quoted to disambiguate two
+wallets holding the same token.
+
 **Stuck positions — dig into WHY (Dec 6, 2026):** a stuck position
 (balance > 0 but withdrawable = 0, no instant redeem, or in transit
 with no arrival) is never just noted as "it's there". Dig into WHY
