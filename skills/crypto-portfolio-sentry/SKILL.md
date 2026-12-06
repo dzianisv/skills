@@ -466,6 +466,17 @@ LayerZero bridge (stuck because it was sent after the destination
 chain halted — what it waits for is the open question). Each stuck
 position needs its WHY answered in the report, with sources.
 
+**RPC User-Agent (Dec 6, 2026):** public EVM RPCs (publicnode,
+llamarpс, 1rpc, cloudflare-eth, drpc, blastapi) sit behind Cloudflare
+edges that block/close requests carrying Python's default
+`Python-urllib/*` User-Agent (403 / connection closed) — intermittently.
+Requests with any other UA work (the scripts' `crypto-portfolio-sentry/1.0`,
+curl, browser — verified Dec 6 09:28–09:29). NEVER call an RPC with bare
+urllib and no User-Agent header; always set one. A 403 from an RPC is a
+UA/filter issue until proven otherwise, not a permissions problem and not
+proof the chain is down — retry with an explicit UA before concluding
+anything.
+
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
 against the live syrupUSDC token count. In USD terms both Maple
