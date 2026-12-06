@@ -56,9 +56,13 @@ entry's reserve is identified by its liquidity mint (bytes 42..74
 of the reserve account): USDC
 EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v, SOL
 So11111111111111111111111111111111111111112, USDS
-USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA. USDC entries price at
-the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
-entries at rate 1.0 (floor, unverified).
+USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA. Entries price at the
+LIVE cToken exchange rate from the Solend API
+(api.solend.fi/v1/reserves, cTokenExchangeRate per reserve pubkey —
+verified Dec 6, 2026: main-market USDC 1.319353, SOL 1.197442,
+USDS 1.152481). Rate unreadable or implausible -> row UNPRICED,
+never a stale July rate or a par 1.0 floor (the Dec 6 audit class:
+receipt tokens priced at par/proxy fake yield signs).
 LIVE SHARES RULE (Dec 5 fix): the obligation's depositedAmount
 field is UNTRUSTED — never use it as the live balance. Live
 shares come from the obligation's own tx history (cToken minted
@@ -108,13 +112,26 @@ Known gaps (see SKILL.md "Unified listing" for the full list):
 AsterDEX (in-app only, account privacy), Lighter (API returns
 empty), jUSDC contract unresolved (DeBank only), Uniswap V3 NFT
 position #451323 (needs NPM reads), Polygon POL staking, DeDust /
-Coffee LP price (pool lookup ambiguous), fragSOL exit-queue fee
-(not deducted from the redemption-rate value), fUSDT USD (Fluid
-exchange rate has no keyless source),
-Solend exchange rate (July-implied 1.302, unverified), DeBank is
-EVM-only (never for SOL/TON), Jupiter price API returns nothing
-from this VM, 1inch API is key-gated + HTML-blocked from this VM
-(trade history: use Blockscout tokentx per chain instead).
+Coffee LP price (TonAPI only, pool lookup ambiguous), fragSOL
+exit-queue fee (not deducted from the redemption-rate value),
+DeBank is EVM-only (never for SOL/TON), Jupiter price API returns
+nothing from this VM, 1inch API is key-gated + HTML-blocked from
+this VM (trade history: use Blockscout tokentx per chain instead).
+
+Receipt/LST/vault pricing (Dec 6, 2026 audit hardening): every
+receipt token prices at a LIVE redemption/NAV/exchange rate or is
+UNPRICED with the reason — never silent par, never a stale static
+price. ERC-4626 vaults (Ethereum syrupUSDC/sUSDe/fUSDT) price at
+on-chain convertToAssets NAV x underlying price; fragSOL at the
+Fragmetric fund-account rate; Solend cTokens at the Solend API
+cTokenExchangeRate; Storm SLP at the Storm API redemption rate
+(preferred over TonAPI's jetton price); HLP/Morpho at protocol
+equity/assets. Market-priced receipts (stETH, cbETH, bridged
+Base syrupUSDC/sUSDe, jlUSDS) carry their source + fetch date in
+NOTES; any externally-sourced figure older than 7 days is labelled
+STALE. finalize() runs mechanical validation (split sums,
+negative staking/lending yield red flags, duplicate raw+receipt
+exposure) into NOTES — see SKILL.md "Accounting rules".
 """
 
 import argparse
@@ -165,16 +182,22 @@ EVM_TOKENS = {
         ("OP", "0x4200000000000000000000000000000000000042", 18, "optimism"),
     ],
 }
-# prices with no reliable CoinGecko id: (asset, price, source).
-# eUSD is CoinGecko 'electronic-usd' now; Merkl stays as fallback.
-STATIC_PRICES = {
-    "eUSD": (0.9984, "Merkl"),
-}
+# NO static price fallbacks (Dec 6, 2026 audit): an undated static
+# price (the old eUSD $0.9984 "Merkl" fallback) is a stale figure
+# shipped without a date — the DeDust "zero fees" class. A token
+# with no live price is UNPRICED with a note, never par/static.
 # ERC-4626 vaults verified on-chain Dec 5, 2026 (see protocol-exposure-scan
 # skill): the token contract IS the vault. Base syrupUSDC/sUSDe are bridged
-# tokens, NOT 4626 on Base — never call maxWithdraw on them.
+# tokens, NOT 4626 on Base — never call maxWithdraw/convertToAssets on them.
 EVM_4626_VAULTS = {
     "ethereum": {"sUSDe", "syrupUSDC", "fUSDT"},
+}
+# Underlying price source per 4626 vault: (coingecko id, llama contract).
+# NAV (convertToAssets) is in underlying units; USD = NAV x underlying.
+EVM_4626_UNDERLYING = {
+    "syrupUSDC": ("usd-coin", None),
+    "fUSDT": ("tether", None),
+    "sUSDe": (None, "0x4c9EDD5852cd905f086C759E8383e09bff1E68b3"),  # USDe
 }
 
 # Protocol/app label per EVM receipt token — the table's Protocol/app
@@ -245,10 +268,13 @@ FRAGSOL_MINT = "FRAGSEthVFL7fdqM8hxfxkfCZzUvmg21cqPJVvC1qdbo"
 FRAGMETRIC_PROGRAM = "fragnAis7Bp6FTsMoa6YcH8UffhEw43Ph79qAiK3iF3"
 FRAGSOL_FUND_ACCOUNT = "3TK9fNePM4qdKC4dwvDe8Bamv14prDqdVfuANxPeiryb"
 FRAG_FUND_DISCRIMINATOR = bytes([49, 104, 168, 214, 134, 180, 173, 154])
-# Solend cUSDC exchange rate: NOT verified live. July snapshot implied
-# 1.302. defi-accountant's 1.287 is older still. Print the
-# July-implied rate, labelled, never as live.
-SOLEND_RATE_JULY = 1.302
+# Solend cToken exchange rates: LIVE from the Solend API
+# (api.solend.fi/v1/reserves?scope=all&deployment=production,
+# cTokenExchangeRate keyed by reserve pubkey — verified keyless
+# Dec 6, 2026: main-market USDC 1.319353, SOL 1.197442, USDS
+# 1.152481; the July-implied 1.302 and the par 1.0 floors for
+# cSOL/cUSDS are retired). Rate unreadable/implausible -> UNPRICED.
+SOLEND_API = "https://api.solend.fi/v1/reserves?scope=all&deployment=production"
 
 COINGECKO_URL = (
     "https://api.coingecko.com/api/v3/simple/price"
@@ -256,6 +282,7 @@ COINGECKO_URL = (
     "syrupusdc,morpho,coinbase-wrapped-staked-eth,optimism,hyperliquid,"
     "the-open-network,solana,electronic-usd,coinbase-wrapped-btc,linea,"
     "starknet,pax-gold,matic-network&vs_currencies=usd"
+    "&include_last_updated_at=true"
 )
 DEFILLAMA_COINS = "https://coins.llama.fi/prices/current/"
 DEFILLAMA_YIELDS = "https://yields.llama.fi/pools"
@@ -283,11 +310,11 @@ GAPS = [
     "CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts not in registry; Rabby returns [] from this VM",
     "DeDust / Coffee LP — priced via TonAPI (currencies=usd); invested n/d (LP deposit amounts need pool tx parsing)",
     "fragSOL — priced at the Fragmetric fund-account redemption rate (one_receipt_token_as_sol /1e9; verified Dec 6, 2026 = 1.1493981 SOL); rate updates periodically on-chain; exit-queue fee not deducted; rate unreadable -> row UNPRICED, never 1x SOL",
-    "fUSDT USD — DeFiLlama by contract (~$1.20, the redemption rate; Aug 19 redeem was 1.2015, consistent)",
+    "fUSDT/syrupUSDC/sUSDe (Ethereum) — priced at on-chain ERC-4626 convertToAssets NAV x underlying price (Dec 6, 2026: syrupUSDC 1.196668, sUSDe 1.261921, fUSDT 1.220153); CoinGecko market price is fallback only, labelled. Base syrupUSDC/sUSDe are bridged — market price, labelled",
     "Morpho vault APY — n/d (GraphQL netApy 0, REST has no APY field)",
     "Morpho exmUSDC invested — n/d (Base deposit history unfetchable keyless: Base Blockscout Cloudflare-blocked from this VM; Base publicnode needs an archive token)",
     "TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3 transfers netting to 0 — mints not visible; check in the Storm app)",
-    "Solend exchange rates — USDC July-implied 1.302 (floor, rate only rises); SOL/USDS entries priced at rate 1.0 (floor, unverified); cSOL shares are lamports (÷1e9, not 1e6); live rates not derivable from the reserve account with known offsets",
+    "Solend exchange rates — LIVE from api.solend.fi cTokenExchangeRate per reserve pubkey (Dec 6, 2026 main market: USDC 1.319353, SOL 1.197442, USDS 1.152481); API down or rate implausible -> row UNPRICED, never the retired July 1.302 / par 1.0 floors; cSOL shares are lamports (÷1e9, not 1e6)",
     "Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.",
     "DeBank is EVM-only (never for SOL/TON); Jupiter price API empty from this VM",
     "1inch API is key-gated + HTML-blocked from this VM; trade history via Blockscout tokentx per chain",
@@ -914,15 +941,18 @@ class Deposits:
 
 
 def _solend_asset(mint):
-    """(asset, rate, decimals) for a Solend reserve's liquidity mint,
-    or None for an unknown mint. cSOL shares are lamports (9
-    decimals), cUSDC/cUSDS shares are 6-decimal."""
+    """(asset, decimals) for a Solend reserve's liquidity mint, or
+    None for an unknown mint. cSOL shares are lamports (9 decimals),
+    cUSDC/cUSDS shares are 6-decimal. The exchange RATE is resolved
+    live per reserve (Lister.solend_rate) — never a constant: the
+    retired July 1.302 / par 1.0 floors understated every Solend
+    row and are the fragSOL bug class (Dec 6, 2026 audit)."""
     if mint == USDC_MINT_SOL:
-        return ("cUSDC", SOLEND_RATE_JULY, 6)
+        return ("cUSDC", 6)
     if mint == SOL_MINT:
-        return ("cSOL", 1.0, 9)
+        return ("cSOL", 9)
     if mint == USDS_MINT_SOL:
-        return ("cUSDS", 1.0, 6)
+        return ("cUSDS", 6)
     return None
 
 
@@ -932,14 +962,36 @@ class Lister:
         self.D = deposits
         self.rows = []
         self.notes = []
+        # External-figure provenance (Dec 6, 2026 audit): every
+        # API-sourced price/rate/APY records its source + date;
+        # anything older than 7 days is labelled STALE in NOTES.
+        # The DeDust "zero fees in 24h" was a July API snapshot
+        # shipped in December with no date on it.
+        self.price_sources = {}  # source label -> date string
+        self.stale_figures = []  # "what (source, date)" strings
+        self.today = datetime.now(timezone.utc).date().isoformat()
         self.prices = self.get_prices()
-        self.solend_rates = {}  # obligation pubkey -> {(reserve mint): shares, (reserve mint, "liq"): mint}
 
     # ---------- prices ----------
 
+    def note_source(self, source, date=None):
+        self.price_sources[source] = date or self.today
+
+    def note_stale(self, what, source, date):
+        self.stale_figures.append(f"{what} ({source}, {date})")
+
     def get_prices(self):
         try:
-            return get_json(COINGECKO_URL, timeout=20) or {}
+            d = get_json(COINGECKO_URL, timeout=20) or {}
+            self.note_source("CoinGecko market prices")
+            # include_last_updated_at: flag any id CoinGecko has not
+            # refreshed in >7 days instead of shipping it as live.
+            for cg_id, v in d.items():
+                ts = (v or {}).get("last_updated_at")
+                if ts and time.time() - ts > 7 * 86400:
+                    self.note_stale(f"CoinGecko {cg_id}", "CoinGecko",
+                                    iso_date(ts))
+            return d
         except Exception as e:
             self.notes.append(f"CoinGecko failed: {e} — using DeFiLlama fallback")
             try:
@@ -962,11 +1014,76 @@ class Lister:
             return self._llama_cache[key]
         try:
             d = get_json(DEFILLAMA_COINS + f"{chain}:{addr}", timeout=20)
-            p = float(d["coins"][f"{chain}:{addr}"]["price"])
+            coin = d["coins"][f"{chain}:{addr}"]
+            p = float(coin["price"])
+            self.note_source("DeFiLlama coins prices")
+            ts = coin.get("timestamp")
+            if ts and time.time() - ts > 7 * 86400:
+                self.note_stale(f"DeFiLlama {key}", "DeFiLlama",
+                                iso_date(ts))
         except Exception:
             p = None
         self._llama_cache[key] = p
         return p
+
+    def evm_nav(self, chain, addr, dec):
+        """ERC-4626 redemption NAV: convertToAssets(10^dec) / 10^dec,
+        underlying units per share, read on-chain. Returns float or
+        None. Receipt tokens price at NAV, not market: CoinGecko
+        printed syrupUSDC $1.20 vs NAV 1.196668 on Dec 6, 2026, and
+        a market price can lag or depeg away from redemption value.
+        Implausible NAV (outside 0.5-5) -> None, caller falls back
+        to labelled market price, never par."""
+        if not hasattr(self, "_nav_cache"):
+            self._nav_cache = {}
+        key = f"{chain}:{addr}"
+        if key in self._nav_cache:
+            return self._nav_cache[key]
+        nav = None
+        try:
+            r = rpc(EVM_RPC[chain], "eth_call", [{"to": addr,
+                    "data": "0x07a2d13a" + format(10 ** dec, "064x")},
+                    "latest"], timeout=30)
+            got = int(r, 16) / 10 ** dec
+            if 0.5 <= got <= 5.0:
+                nav = got
+                self.note_source("on-chain ERC-4626 convertToAssets NAV")
+            else:
+                self.notes.append(
+                    f"convertToAssets {addr[:10]}… {chain}: implausible "
+                    f"NAV {got} — market-price fallback")
+        except Exception as e:
+            self.notes.append(
+                f"convertToAssets {addr[:10]}… {chain} failed: {e} "
+                "— market-price fallback")
+        self._nav_cache[key] = nav
+        return nav
+
+    def solend_rate(self, reserve_b58):
+        """Live cToken exchange rate for a Solend reserve from the
+        Solend API (cTokenExchangeRate keyed by reserve pubkey).
+        Returns float or None. NEVER a stale/par fallback: the
+        retired July 1.302 and par 1.0 floors are the fragSOL bug
+        class. Implausible rates (dead markets print 10000+ when
+        supply ~0) -> None -> row UNPRICED with the reason."""
+        if not hasattr(self, "_solend_rates"):
+            self._solend_rates = {}
+            try:
+                d = get_json(SOLEND_API, timeout=30)
+                for item in d.get("results") or []:
+                    res = item.get("reserve") or {}
+                    pk = res.get("pubkey") or res.get("address")
+                    rate = item.get("cTokenExchangeRate")
+                    if pk and rate is not None:
+                        self._solend_rates[pk] = float(rate)
+                self.note_source("Solend API cTokenExchangeRate")
+            except Exception as e:
+                self.notes.append(f"Solend API reserves failed: {e} — "
+                                  "Solend rows UNPRICED, no stale rate")
+        rate = self._solend_rates.get(reserve_b58)
+        if rate is None or not (0.9 <= rate <= 10.0):
+            return None
+        return rate
 
     def fragsol_rate(self):
         """fragSOL redemption rate (SOL per fragSOL) from the
@@ -1055,27 +1172,46 @@ class Lister:
                     continue
                 if bal <= 0:
                     continue
-                # Price: CoinGecko, then DeFiLlama by contract (CoinGecko
-                # drops ids intermittently — Dec 4 it lost
-                # lido-staked-ether), then the static fallback. A row
-                # is NEVER dropped for a missing price — it stays in
-                # the table with usd=None.
-                p = self.price(cg) if cg else None
+                # Price (Dec 6, 2026 audit): ERC-4626 receipts at
+                # on-chain convertToAssets NAV x underlying price;
+                # everything else CoinGecko market, then DeFiLlama by
+                # contract (CoinGecko drops ids intermittently — Dec 4
+                # it lost lido-staked-ether). NO static fallback: an
+                # undated static price is a stale figure shipped
+                # silently. A row is NEVER dropped for a missing
+                # price — it stays in the table with usd=None.
+                p, psrc = None, None
+                if symbol in EVM_4626_VAULTS.get(chain, ()):
+                    nav = self.evm_nav(chain, addr, dec)
+                    if nav is not None:
+                        ucg, uaddr = EVM_4626_UNDERLYING[symbol]
+                        up = self.price(ucg) if ucg else None
+                        if up is None and uaddr:
+                            up = self.price_llama(chain, uaddr)
+                        if up is None:
+                            up = 1.0
+                            self.notes.append(
+                                f"{symbol} underlying price n/d — NAV "
+                                "valued at par $1.00, labelled")
+                        p, psrc = nav * up, f"NAV {nav:.6f} on-chain"
+                if p is None:
+                    p = self.price(cg) if cg else None
+                    psrc = "CoinGecko market" if p else None
                 if p is None:
                     p = self.price_llama(chain, addr)
-                if p is None:
-                    p = STATIC_PRICES.get(symbol, (None, None))[0]
+                    psrc = "DeFiLlama market" if p else None
                 usd = bal * p if p else None
                 if usd is None:
-                    self.notes.append(f"price for {symbol} on {chain} n/d")
+                    self.notes.append(f"price for {symbol} on {chain} n/d "
+                                      "— row UNPRICED, no static fallback")
                 proto, pool = EVM_PROTOCOL.get(symbol, ("wallet", "token"))
-                ctx = None
+                ctx = {"price_source": psrc}
                 if symbol in EVM_4626_VAULTS.get(chain, ()):
                     # ERC-4626 exit gate (Dec 5, 2026): maxWithdraw 0 means
                     # no instant redeem even though the vault interface
                     # is fully present (Morpho exmUSDC proved it).
                     if self._max_withdraw_zero(chain, addr, wallet):
-                        ctx = {"max_withdraw_zero": True}
+                        ctx["max_withdraw_zero"] = True
                 self.add(wallet, chain, proto, pool, symbol, bal, usd, None,
                          ctx=ctx)
 
@@ -1116,8 +1252,11 @@ class Lister:
                 chain = "optimism"
             contract = t.get("id")
             if not any(r["asset"] == symbol and r["chain"] == chain for r in self.rows):
+                if price:
+                    self.note_source("Rabby discovery prices")
                 self.add(wallet, chain, "wallet", "token", symbol, amount,
-                         (amount * price) if price else None, None)
+                         (amount * price) if price else None, None,
+                         ctx={"price_source": "Rabby market"})
 
     def check_morpho(self, wallet):
         for chain_id in MORPHO_CHAINS:
@@ -1145,12 +1284,21 @@ class Lister:
                     continue
                 chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
                          10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
-                usd = float(st.get("assetsUsd") or 0) or (assets / 1e6)
+                vault_addr = (v.get("vault") or {}).get("address")
+                usd = float(st.get("assetsUsd") or 0)
+                if not usd and assets:
+                    # Par fallback, labelled (Dec 6 audit: never silent
+                    # par). assetsUsd missing means the GraphQL USD
+                    # leg failed; assets/1e6 assumes USDC at $1.
+                    usd = assets / 1e6
+                    self.notes.append(
+                        f"Morpho vault {vault_addr} {chain}: assetsUsd "
+                        "missing — valued at par assets/1e6, labelled")
+                self.note_source("Morpho GraphQL assets/assetsUsd")
                 # Shares are 18-dec ERC-4626, underlying USDC is 6-dec:
                 # share price = (assets/1e6) / (shares/1e18).
                 share_price = ((assets / 1e6) / (shares / 1e18)
                                if shares and assets else None)
-                vault_addr = (v.get("vault") or {}).get("address")
                 ctx = {"share_price": share_price, "vault": vault_addr}
                 # ERC-4626 exit gate (Dec 5, 2026) — see _max_withdraw_zero.
                 if vault_addr and self._max_withdraw_zero(chain, vault_addr, wallet):
@@ -1252,6 +1400,7 @@ class Lister:
                     vd = get_json(HYPERLIQUID_INFO,
                                   {"type": "vaultDetails", "vaultAddress": vault})
                     apr = float((vd.get("apr") or 0)) * 100
+                    self.note_source("Hyperliquid vaultDetails equity/APR")
                 except Exception:
                     pass
                 self.add(wallet, "hyperliquid", "Hyperliquid", "HLP",
@@ -1325,6 +1474,8 @@ class Lister:
                     if raw - raw_claimed <= 0:
                         continue
                     amount = (raw - raw_claimed) / dec
+                    if price:
+                        self.note_source("Merkl API token prices")
                     usd = (amount * price) if price else None
                     if usd is None:
                         if sym == "USDC":
@@ -1432,44 +1583,69 @@ class Lister:
                 continue
             master = (j.get("jetton") or {}).get("address")
             proto, pool, apr = "wallet", "token", None
+            # Storm SLP prices at the Storm API redemption rate,
+            # PREFERRED over TonAPI's jetton price (Dec 6, 2026
+            # audit: a TonAPI snapshot once shipped "zero fees"
+            # months stale; redemption rate is the claim value).
+            # TonAPI price is fallback only, labelled in NOTES.
             if master in storm:
                 name, rate, apr = storm[master]
                 proto, pool = "Storm", f"{name}-SLP"
-                if price is None and rate:
+                if rate:
                     under = 1.0 if name == "USDT" else ton_price
-                    price = rate * under if under else None
-            elif symbol == "USDT-SLP":
-                proto, pool = "Storm", "USDT-SLP"
-                if price is None:
-                    rate = next((r for n, r, a in storm.values() if n == "USDT"),
-                                None)
-                    price = rate if rate else None
-            elif symbol == "TON-SLP":
-                proto, pool = "Storm", "TON-SLP"
-                if price is None and ton_price:
-                    rate = next((r for n, r, a in storm.values() if n == "TON"),
-                                None)
-                    price = rate * ton_price if rate else None
-                apr = next((a for n, r, a in storm.values() if n == "TON"),
+                    if under:
+                        price = rate * under
+                        self.note_source("Storm vaults API rate/APR")
+            elif symbol in ("USDT-SLP", "TON-SLP"):
+                name = symbol.split("-")[0]
+                proto, pool = "Storm", symbol
+                rate = next((r for n, r, a in storm.values() if n == name),
+                            None)
+                apr = next((a for n, r, a in storm.values() if n == name),
                            None)
+                if rate:
+                    under = 1.0 if name == "USDT" else ton_price
+                    if under:
+                        price = rate * under
+                        self.note_source("Storm vaults API rate/APR")
+                elif price is not None:
+                    self.notes.append(
+                        f"{symbol}: Storm API rate missing — TonAPI "
+                        f"jetton price used, fetched {self.today}, "
+                        "unverified freshness")
             elif symbol == "LP":
                 proto, pool = "DeDust", "LP"
+                if price is not None:
+                    self.note_source("TonAPI jetton prices (DeDust/Coffee LP)")
             elif symbol == "GRAM/USDT LP":
                 proto, pool = "Coffee", "LP"
+                if price is not None:
+                    self.note_source("TonAPI jetton prices (DeDust/Coffee LP)")
             self.add(wallet, "ton", proto, pool, symbol, amount,
                      amount * price if price else None, apr)
 
     # ---------- Solana ----------
 
     def _solend_price(self, asset, bal, rate):
-        """USD value of a Solend live balance. cSOL prices at the SOL
-        price with the rate floored at 1.0 (the live cSOL rate is
-        unverified — July-implied ~1.165 from the 3.0021 SOL
-        deposit); cUSDC/cUSDS price at their rate."""
+        """USD value of a Solend live balance: shares x LIVE
+        cTokenExchangeRate x underlying price. rate None (API down /
+        implausible) -> None -> UNPRICED row; never the retired
+        July/par floors. cSOL's rate multiplies the SOL price (the
+        old code dropped the rate entirely — fragSOL class)."""
+        if rate is None:
+            return None
         if asset == "cSOL":
             sol_p = self.price("solana") or self.price_llama("solana", SOL_MINT)
-            return bal * sol_p if sol_p else None
-        return bal * rate
+            return bal * rate * sol_p if sol_p else None
+        if asset == "cUSDS":
+            usds_p = self.price_llama("solana", USDS_MINT_SOL)
+            if usds_p is None:
+                usds_p = 1.0
+                self.notes.append("USDS price n/d — cUSDS valued at "
+                                  "par $1.00, labelled")
+            return bal * rate * usds_p
+        usdc_p = self.price("usd-coin") or 1.0
+        return bal * rate * usdc_p
 
     def _solend_reserve_mint(self, reserve_b58):
         """Liquidity mint of a Solend reserve account (bytes 42..74
@@ -1611,7 +1787,13 @@ class Lister:
                     self.notes.append(f"Solend reserve {reserve_b58[:10]}… "
                                       f"mint {e['mint'][:8]}… unknown")
                     continue
-                asset, rate, dec = spec
+                asset, dec = spec
+                rate = self.solend_rate(reserve_b58)
+                if rate is None:
+                    self.notes.append(
+                        f"Solend {asset} reserve {reserve_b58[:10]}…: "
+                        "live cTokenExchangeRate unreadable/implausible "
+                        "— row UNPRICED, never a stale/par rate")
                 if not live["verified"]:
                     # Never fall back to depositedAmount: the row is
                     # unpriced and the note says exactly what is
@@ -1657,7 +1839,13 @@ class Lister:
                         self.notes.append(f"Solend reserve {reserve_b58[:10]}… "
                                           f"mint {mint[:8]}… unknown")
                         continue
-                    asset, rate, dec = spec
+                    asset, dec = spec
+                    rate = self.solend_rate(reserve_b58)
+                    if rate is None:
+                        self.notes.append(
+                            f"Solend {asset} reserve {reserve_b58[:10]}…: "
+                            "live cTokenExchangeRate unreadable/implausible "
+                            "— row UNPRICED, never a stale/par rate")
                     self.notes.append(
                         f"Solend {obl[:10]}… {asset}: on-chain entry "
                         f"missing but tx history shows {tx_shares:,} live "
@@ -1711,6 +1899,7 @@ class Lister:
             return txs_disp(d, "USDe"), d["net"], d["first"] or "n/d"
         if asset == "stETH":
             d = D.evm_mints(w, STETH_CONTRACT, 18, "ETH")
+            r["ctx"]["invested_underlying"] = (d["net"], "ETH")
             usd = None
             if d["first"]:
                 p = D.hist_price("ethereum", WETH_CONTRACT, d["first"])
@@ -1752,6 +1941,7 @@ class Lister:
                 return (f"${net:,.2f} (net outflow in the fetched txs — "
                         f"history may be partial; see notes){partial}"), net, first or "n/d"
             if asset == "cSOL":
+                r["ctx"]["invested_underlying"] = (net, "SOL")
                 # Net is ~0 (3.00 SOL in, 3.00 out) while the cSOL
                 # shares live on — the deposit-date USD of the gross
                 # flows (~$662 in, ~$738 out) is meaningless for a
@@ -1770,6 +1960,7 @@ class Lister:
             d = D.sol_mint_flow(r["ctx"].get("ata"), w, "SOL")
             if d.get("error"):
                 return f"n/d — {d['error']}", None, "n/d"
+            r["ctx"]["invested_underlying"] = (d["net"], "SOL")
             usd = D.sol_usd_at_deposit("solana", SOL_MINT, d["txs"])
             partial = f" (≈, {d['partial']} tx fetches failed — partial)" \
                 if d.get("partial") else ""
@@ -1881,6 +2072,94 @@ class Lister:
                 flags.append(f"equity {(eq / base - 1) * 100:.1f}% vs yesterday")
         return "; ".join(flags) if flags else "—"
 
+    # ---------- validation (Dec 6, 2026 article audit) ----------
+
+    # Stable-denominated lending/vault rows: current USD below net
+    # invested USD means negative yield — depeg, collateral loss,
+    # a yield strip, or a denominator/units error. Always flagged,
+    # never shipped silently (Storm USDT-SLP -1.8% was a FIVA strip
+    # eating a +7.7% pool gain; the flag is the prompt to find out).
+    LENDING_ASSETS = {"syrupUSDC", "sUSDe", "fUSDT", "jlUSDS",
+                      "cUSDC", "cUSDS", "USDT-SLP", "HLP", "exmUSDC"}
+    # Raw token + its receipt on the same wallet: price exposure
+    # counted once in any write-up (the article's TON row duplicated
+    # Storm TON-SLP). Stables excluded — dollar exposure is additive.
+    RAW_RECEIPT_PAIRS = [("TON", "TON-SLP"), ("ETH", "stETH"),
+                         ("ETH", "cbETH"), ("SOL", "fragSOL"),
+                         ("SOL", "cSOL")]
+
+    def validate(self):
+        """Mechanical common-sense checks over the finished rows.
+        Findings go to NOTES as VALIDATION lines; nothing is
+        repriced or dropped here — a flag means investigate before
+        quoting the figure."""
+        def wl(w):
+            return w[:6] + "…" + w[-4:]
+        for r in self.rows:
+            ctx = r["ctx"]
+            # (i) Yield + Price = Total where a split exists.
+            y, p, t = (ctx.get("yield_pct"), ctx.get("price_pct"),
+                       ctx.get("total_pct"))
+            if None not in (y, p, t) and abs(y + p - t) > 0.15:
+                self.notes.append(
+                    f"VALIDATION split-sum: {wl(r['wallet'])} {r['asset']} "
+                    f"Yield {y:+.1f}% + Price {p:+.1f}% != Total {t:+.1f}%")
+            # (ii) negative staking yield: underlying claim vs
+            # underlying invested (units, not USD — price moves are
+            # not yield). fragSOL claim = balance x redemption rate;
+            # stETH is rebasing, claim = balance; cSOL claim =
+            # shares x live rate.
+            inv_u = ctx.get("invested_underlying")
+            if inv_u and r["balance"]:
+                amt, unit = inv_u
+                claim = None
+                if r["asset"] == "fragSOL" and ctx.get("rate"):
+                    claim = r["balance"] * ctx["rate"]
+                elif r["asset"] == "stETH":
+                    claim = r["balance"]
+                elif r["asset"] == "cSOL" and ctx.get("rate"):
+                    claim = r["balance"] * ctx["rate"]
+                if claim is not None and amt > 0 and claim < amt * 0.999:
+                    self.notes.append(
+                        f"VALIDATION RED FLAG negative staking yield: "
+                        f"{wl(r['wallet'])} {r['asset']} claim "
+                        f"{claim:.4f} {unit} < invested {amt:.4f} {unit} "
+                        "— staking pays positive; investigate units/"
+                        "rate/denominator before quoting")
+            # (ii) negative lending/vault yield in USD.
+            if (r["asset"] in self.LENDING_ASSETS
+                    and r["usd"] is not None
+                    and r["invested_usd"] not in (None, 0)
+                    and r["usd"] < r["invested_usd"] * 0.995):
+                pct = (r["usd"] / r["invested_usd"] - 1) * 100
+                self.notes.append(
+                    f"VALIDATION RED FLAG negative lending/vault yield: "
+                    f"{wl(r['wallet'])} {r['asset']} current "
+                    f"${r['usd']:,.2f} vs net invested "
+                    f"${r['invested_usd']:,.2f} ({pct:+.1f}%) — "
+                    "investigate depeg/collateral/strip/denominator "
+                    "before quoting")
+        # (iii) duplicate raw+receipt exposure per wallet.
+        by_wallet = {}
+        for r in self.rows:
+            by_wallet.setdefault(r["wallet"], set()).add(r["asset"])
+        for w, assets in by_wallet.items():
+            for raw, receipt in self.RAW_RECEIPT_PAIRS:
+                if raw in assets and receipt in assets:
+                    self.notes.append(
+                        f"VALIDATION duplicate-exposure check: "
+                        f"{wl(w)} holds both {raw} and its receipt "
+                        f"{receipt} — count {raw} price exposure once "
+                        "in any write-up, one position one row")
+        # (iv) price-source provenance + STALE labels.
+        if self.price_sources:
+            parts = ", ".join(f"{s} ({d})" for s, d in
+                              sorted(self.price_sources.items()))
+            self.notes.append(f"price sources: {parts}")
+        for s in self.stale_figures:
+            self.notes.append(f"STALE figure (>7 days old): {s} — "
+                              "labelled, verify before quoting")
+
     # ---------- finalize ----------
 
     def finalize(self, state):
@@ -1909,6 +2188,8 @@ class Lister:
         # Merge duplicate rows: same wallet + chain + protocol + asset
         # (e.g. the two cUSDC entries of one Solend obligation, the two
         # Merkl USDC claim rows on Base).
+        if ymap:
+            self.note_source("DeFiLlama yields APR")
         merged = {}
         for r in self.rows:
             k = (r["wallet"], r["chain"], r["protocol"], r["asset"])
@@ -1942,6 +2223,7 @@ class Lister:
             r["risk"] = self.compute_risk(r, state)
         self.rows.sort(key=lambda x: (x["usd"] is None,
                                       -(x["usd"] or 0)))
+        self.validate()
 
     # ---------- print ----------
 

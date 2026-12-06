@@ -287,7 +287,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Hyperliquid HLP (L3) | protocol API: HL ledger `vaultDeposit` − `vaultWithdraw` | $5,000.00 (2,000 + 3,000 on 2025-10-25) |
 | Hyperliquid spot (HYPE/USOL/UPUMP) | protocol API: net buy fills | L3 HYPE $4,602.78, USOL $2,499.82; L1 HYPE $2,249.98, UPUMP $1,750.00 |
 | Hyperliquid perps (JUP/ASTER) | current margin | labelled "(current margin)" |
-| Solend cUSDC (SOL.L1) | tx-sum: net USDC flow on the obligation | $16,020.37 net (26,020.37 dep 2025-09-10 − 10,000 wd) — live ≈ $16,666 (tx-history shares, see the Solend note below) |
+| Solend cUSDC (SOL.L1) | tx-sum: net USDC flow on the obligation | $16,020.37 net (26,020.37 dep 2025-09-10 − 10,000 wd) — live = tx-history shares × live Solend API rate (≈ $16,666 at the retired July 1.302; ≈ $16,888 at the Dec 6, 2026 live rate 1.319353) |
 | Solend cUSDS (SOL.L1, 2nd obligation) | tx-sum: net USDS flow | −$58.24 net (2,165.38 dep 2025-02-14 − 2,223.62 out 2025-09-10) — live $0 (stale entry, fully withdrawn, see below) |
 | Solend cSOL (SOL.L1) | tx-sum: net SOL flow | ~0.0013 SOL net (3.00 dep, 3.00 wd) — live $0 (stale entry, fully withdrawn, see below) |
 | Solend cUSDC (SOL.2) | tx-sum: net USDC flow on SOL.2's obligation | computed live per run — live $0 (stale entry, fully withdrawn, see below) |
@@ -360,15 +360,18 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   TSLA / UNFREEZE instead.
 - **Unpriced rows are never dropped:** a token with no price
   stays in the table with usd=None. Price fallback chain:
-  CoinGecko → DeFiLlama by contract → static. (CoinGecko dropped
-  `lido-staked-ether` on Dec 4 and the first run lost the stETH
-  row.)
+  on-chain NAV/rate (4626 receipts) → CoinGecko → DeFiLlama by
+  contract → UNPRICED. No static fallback (Dec 6, 2026 audit:
+  the undated eUSD $0.9984 static price was a stale figure
+  shipped silently). (CoinGecko dropped `lido-staked-ether` on
+  Dec 4 and the first run lost the stETH row.)
 - **cSOL shares are lamports (÷1e9), not ÷1e6:** the cSOL
   shares 2,577,108,348 = 2.577 SOL. Dividing by 1e6 priced the
   position at $2,577 instead of ~$170 (run 3). cUSDC/cUSDS
   shares are ÷1e6 (their reserves are 6-decimal); cSOL's reserve
-  is 9-decimal. Price cSOL at the SOL price with the rate floored
-  at 1.0.
+  is 9-decimal. Price cSOL at shares × live Solend API
+  `cTokenExchangeRate` × SOL price (Dec 6, 2026: the old code
+  dropped the rate and floored at 1.0 — fragSOL class).
 - **TON USDT symbol is "USD₮" (U+20AE):** the real USDT jetton
   on TON is symbolled `USD₮`, and the jettons request must pass
   `currencies=usd` — without it TonAPI returns no price, the
@@ -571,9 +574,13 @@ deposit). Each entry's reserve is identified by its liquidity mint
 (bytes 42..74 of the reserve account): USDC
 `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, SOL
 `So11111111111111111111111111111111111111112`, USDS
-`USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA`. USDC entries price
-at the July-implied rate 1.302 (floor — rates only rise); SOL/USDS
-entries at rate 1.0 (floor, unverified). Full obligation address,
+`USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA`. Entries price at the
+LIVE `cTokenExchangeRate` from `GET
+https://api.solend.fi/v1/reserves?scope=all&deployment=production`
+(keyless, keyed by `reserve.pubkey`; verified Dec 6, 2026:
+main-market USDC 1.319353, SOL 1.197442, USDS 1.152481 — the
+July-implied 1.302 and par 1.0 floors are retired; rate
+unreadable/implausible → row UNPRICED). Full obligation address,
 verified Dec 4: `97TxAXVmzizjLpHMAoiP6A5UMf76qRiv1dBqozJ9gU4k`.
 **Live shares NEVER come from `depositedAmount`** — that field is
 provably stale (Dec 5: one phantom duplicate USDC entry, three
@@ -661,9 +668,79 @@ and never a reason to drop or reprice the row; an unreadable call is a
 note, not a flag. Base syrupUSDC/sUSDe are bridged tokens, NOT 4626 on
 Base — never call maxWithdraw on them. Full 4626 method (detection,
 selectors, the Beefy non-4626 ABI) lives in the protocol-exposure-scan
-skill. Note: the lister prices receipt tokens via CoinGecko/DeFiLlama
-(verified exact against tokentx nets) — it does NOT reprice via
-`convertToAssets`; the 4626 read adds the exit-gate flag only.
+skill. Note (updated Dec 6, 2026 audit): the lister DOES price
+Ethereum 4626 receipts (syrupUSDC/sUSDe/fUSDT) at on-chain
+`convertToAssets` NAV × underlying price — market price is labelled
+fallback only (CoinGecko printed syrupUSDC $1.20 vs NAV 1.196668).
+The 4626 read adds both the NAV price and the exit-gate flag.
+
+### Accounting rules — Dec 6, 2026 article audit
+
+The Dec 6 article audit found one error class repeated five ways:
+a figure computed on the wrong basis, shipped without its basis or
+date. The user caught it by common sense ("why is Solana staking
+yield negative?"). These rules are now mechanical where possible
+(positions.py `validate()` prints VALIDATION lines into NOTES) and
+binding on every write-up built from this skill's output:
+
+- **Receipt tokens price at live redemption/NAV rate, never par,
+  never proxy, never static.** Sweep result (Dec 6, 2026):
+  syrupUSDC/sUSDe/fUSDT (Ethereum) = on-chain ERC-4626
+  `convertToAssets` NAV × underlying (1.196668 / 1.261921 /
+  1.220153 — CoinGecko market was $1.20/$1.26, fallback only,
+  labelled); fragSOL = Fragmetric fund-account rate; Solend
+  cUSDC/cSOL/cUSDS = Solend API `cTokenExchangeRate` per reserve
+  pubkey (main market 1.319353 / 1.197442 / 1.152481 — the July
+  1.302 and par 1.0 floors are retired; cSOL's rate now multiplies
+  the SOL price, the old code dropped it); Storm SLP = Storm API
+  redemption rate, preferred over TonAPI's jetton price; HLP =
+  vaultDetails equity; Morpho = GraphQL assets/assetsUsd (par
+  fallback labelled, never silent); stETH/cbETH/bridged Base
+  syrupUSDC+sUSDe/jlUSDS = market price with source + fetch date
+  in NOTES; Veranta jUSDC = contract unresolved, DeBank only,
+  never priced from DeBank NAVs. Rate unreadable → row UNPRICED
+  with the reason. The undated static eUSD $0.9984 fallback is
+  deleted.
+- **Every external figure carries source + date; >7 days = STALE.**
+  DeDust "zero fees in 24h" was a July API snapshot shipped in
+  December (actual fees +11.7%). positions.py records price
+  sources with fetch dates in NOTES and labels CoinGecko/
+  DeFiLlama figures whose own timestamps are >7 days old STALE.
+  A figure with no date is not quotable as current.
+- **Yield comparisons are annualized, always.** Four "low yield"
+  exit reasons compared total % over the holding period against
+  an annual T-bill rate; annualized, those positions beat
+  T-bills. Any yield % quoted next to a bond/T-bill rate is
+  annualized, with the holding period printed beside it.
+- **Whole-position denominator.** Realized/unrealized % include
+  partial exits and partial withdrawals (Solend +2.5→+2.8%,
+  Fluid +2.4→+2.3%, EVAA +0.5→+1.0% after correction). A
+  remainder-only % is labelled as such, never presented as the
+  position's return.
+- **Aggregates are recomputed from rows at delivery.** Intro/
+  total figures carried from an earlier draft shipped stale
+  (realized +2.4% predated the exmUSDC write-off and Fluid exit;
+  correct +0.1%). Any total, average, or verdict line is
+  recomputed from the final rows in the same pass that ships it.
+- **Perp-vault classification.** Storm/HLP/Veranta publish no
+  fee-vs-trader-P&L split: Yield = net pool result, Price =
+  external token price only, stated in the definition wherever
+  the split is printed. Never narrate a net figure as "the pool
+  lost/won to traders" — Storm USDT-SLP −1.8% was pool +7.7%
+  minus a FIVA strip −9.5%.
+- **One position, one row.** The TON token row duplicated Storm
+  TON-SLP. positions.py flags same-wallet raw+receipt pairs
+  (TON/TON-SLP, ETH/stETH, ETH/cbETH, SOL/fragSOL, SOL/cSOL);
+  any write-up counts that price exposure once.
+- **Common-sense sign check before delivery.** Negative staking
+  or lending yield, identical percentages on unrelated rows
+  (ETH/TON both −70.8% — verified coincidence, both recomputed),
+  and yield magnitudes vs holding period are verified, not
+  shipped. positions.py flags negative staking claim-vs-invested
+  (underlying units) and negative stable-lending USD return as
+  VALIDATION RED FLAG lines; a flag is investigated and explained
+  (depeg / collateral / strip / denominator) before the figure
+  is quoted anywhere.
 
 ## Loss + compensation reconciliation
 
@@ -750,14 +827,18 @@ this way). 1inch tokens list works but has no fUSDT.
   1.1493981 SOL). The rate updates periodically on-chain and the
   exit-queue fee is not deducted. Rate unreadable → row UNPRICED,
   never 1× SOL.
-- fUSDT USD — priced via DeFiLlama by contract (~$1.20, the
-  redemption rate — correct for a receipt token; the Aug 19
-  redeem was 1.2015, consistent).
-- Solend exchange rates — USDC July-implied 1.302 (floor, rate only
-  rises); SOL/USDS entries priced at rate 1.0 (floor, unverified);
-  live rates not derivable from the reserve account with known
-  offsets (Solend API has no exchange-rate field; defi-accountant's
-  1.287 is older still). An obligation holds up to 10 deposit
+- fUSDT/syrupUSDC/sUSDe (Ethereum) — priced at on-chain ERC-4626
+  `convertToAssets` NAV × underlying (Dec 6, 2026: fUSDT 1.220153,
+  syrupUSDC 1.196668, sUSDe 1.261921); market price is labelled
+  fallback only. Base syrupUSDC/sUSDe are bridged — market price,
+  labelled.
+- Solend exchange rates — LIVE from the Solend API
+  `cTokenExchangeRate` per reserve pubkey (Dec 6, 2026 main
+  market: USDC 1.319353, SOL 1.197442, USDS 1.152481; the earlier
+  "API has no exchange-rate field" finding was wrong — the field
+  exists). API down or rate implausible (dead markets print
+  10000+ at supply ~0) → row UNPRICED, never the retired July
+  1.302 / par 1.0 floors. An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
 - Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback. **Null-fetch hole (Dec 5, 2026 follow-up fix):** a `getTransaction` returning a null result was silently skipped without counting as a failed fetch, so an incomplete history passed as verified — one full run dropped the Sep 10, 2025 deposit tx and printed the live $16,666 cUSDC position as $0 ("stale entry"). A null result now counts as a failed fetch (verified=False → unpriced row). A standalone re-derivation the same evening returned the exact correct 12,800,195,893 shares, so the derivation itself is sound; the hole was fetch accounting only.
 - Morpho exmUSDC invested — n/d (Base deposit history unfetchable
@@ -975,5 +1056,4 @@ Run these only on the stated trigger, not daily:
   breaks without moving a price yet.
 - Lister gaps (positions, pools, yield, risks): see "Unified
   listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT,
-  Polygon staking, DeDust/Coffee LP price, Solend live exchange
-  rate, fUSDT USD, Morpho APY.
+  Polygon staking, DeDust/Coffee LP price, Morpho APY.
