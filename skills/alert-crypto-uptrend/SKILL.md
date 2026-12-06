@@ -5,9 +5,9 @@ description: Watch Bitcoin in three states — KNIFE (falling knife, don't buy: 
 
 # Alert Crypto Uptrend
 
-> Renamed from strong-hands-watch on Dec 4, 2026 — same signals, same thresholds (3h premium streak, 2× volume); only the name, home and state path changed. Two-state update Dec 5, 2026 (user decision, voice call): KNIFE + INTEREST RETURNED added; the hourly signal is now gated inside a knife. Third state Dec 6, 2026 (user decision, voice call, after rounds 15–16): CAPITULATION funding-cross marker added — informational only, the knife still governs, the hourly signal is unchanged. Three copies, byte-identical: `~/workspace/custom-skills/alert-crypto-uptrend/` (mirror), `~/workspace/repos/trading-harness2/harness2_bench/base/skills/alert-crypto-uptrend/` (canonical), `~/workspace/repos/skills/skills/alert-crypto-uptrend/` (dzianisv/skills copy). `scripts/watch.py` is identical in all three — change it in one place and copy it to the others.
+> Renamed from strong-hands-watch on Dec 4, 2026 — same signals, same thresholds (3h premium streak, 2× volume); only the name, home and state path changed. Two-state update Dec 5, 2026 (user decision, voice call): KNIFE + INTEREST RETURNED added; the hourly signal is now gated inside a knife. Third state Dec 6, 2026 (user decision, voice call, after rounds 15–16): CAPITULATION funding-cross marker added — informational only, the knife still governs, the hourly signal is unchanged. Three copies, byte-identical: `~/workspace/custom-skills/alert-crypto-uptrend/` (mirror), `~/workspace/repos/trading-harness2/harness2_bench/base/skills/alert-crypto-uptrend/` (canonical), `~/workspace/repos/skills/skills/alert-crypto-uptrend/` (dzianisv/skills copy). `scripts/watch.py` and `scripts/funding_chart.py` are identical in all three — change them in one place and copy to the others.
 
-Watch Bitcoin for the moment US capital and big buyers step in, and get told the hour it happens, not the day after — and, since Dec 5, 2026, get told plainly when it is a falling knife (don't buy) and when interest has returned (can buy) — plus, since Dec 6, 2026, when shorts have capitulated (funding cross: bottom near, watch for interest, still don't buy). No charts, no patterns to guess: every alert states the action in plain words.
+Watch Bitcoin for the moment US capital and big buyers step in, and get told the hour it happens, not the day after — and, since Dec 5, 2026, get told plainly when it is a falling knife (don't buy) and when interest has returned (can buy) — plus, since Dec 6, 2026, when shorts have capitulated (funding cross: bottom near, watch for interest, still don't buy). Every alert states the action in plain words, no patterns to guess. The one chart (funding, below) is an eyeball aid on request, never part of an alert.
 
 ## When to use it
 
@@ -152,6 +152,18 @@ python3 scripts/watch.py [--state PATH] [--test-notify]
 
 Prints one status line per check (`KNIFE`, `DAILY`, `INTEREST`, `FUNDING` lines every run; the premium/volume lines) and `ALERT` lines when a signal fires. A `PROVISIONAL` line means the latest Friday close is not published yet — no alert, no state change. State defaults to `~/.cache/alert-crypto-uptrend/state.json` and holds the premium streak, the last premiums, the alert flags, plus `knife_episode_active`, `knife_episode_start`, `daily_warning_run` (start date of the current run of qualifying days), `interest_run_start`, `interest_last_week` and `capitulation_last_cross` (ISO time of the last funding cross already seen). Missing new keys are computed from the data on the first run (the episode and the run are derived from the daily bars each run; the state only records what was already alerted). Exit 0 on a good run (including a suppressed signal or a provisional week), 1 if a required data fetch fails. A failed fetch never touches the state, so it cannot break or fake the streak or an episode. A failed volume fetch is non-fatal: it prints `VOLUME ERROR` and the premium result still stands. A failed value-zone fetch is non-fatal: it prints `ZONE UNAVAILABLE` and the interest state is skipped. A failed funding fetch is non-fatal: it prints `FUNDING UNAVAILABLE` and the capitulation state is skipped.
 
+## Funding chart (eyeball aid, Dec 6, 2026)
+
+```bash
+python3 scripts/funding_chart.py [--days 60] [--out PATH]
+```
+
+Draws hourly BTC funding as green (longs pay) / red (shorts pay) bars around a bold zero line, the standard baseline (+0.00125%/hr) dashed, and capitulation crossings marked with the exact live rule (≥ 24 consecutive negative hours, then ≥ 0). Default window 60 days, default output `~/workspace/your_files/btc-funding-chart.png`; prints a one-line summary (current funding, current streak, last crossing in the window). The user asked for it Dec 6, 2026 to see how funding moves negative/positive.
+
+**Data source: Hyperliquid primary** (`fundingHistory`, keyless, hourly) — the same feed the STATE 3 alert runs on, so the chart and the alert always agree; a crossing on the chart is the crossing the alert fires on. The long-history alternative is Binance (data.binance.vision dumps, 8h periods since 2019 — the series the tested round-15 rule ran on), but fapi is geo-blocked from this VM and the dumps lag monthly, so Binance is for multi-year backtest views, not the live chart. The API caps each response at 500 rows; the script pages forward.
+
+The chart changes nothing about decisions: the alert states remain the decision layer — the knife governs, capitulation is context not a buy signal (round 15: win30d 70.6% but 96.3% print a new low first), and the hourly Hyperliquid cross is the untested proxy for the Binance 8h rule. Never read a buy off the chart.
+
 ## Telegram alerts
 
 The script sends nothing on its own. To get alerts on Telegram, put two fields in the state file:
@@ -199,3 +211,4 @@ Baseline (Dec 4, 2026): premium −0.13%, no signal; LTH distributing (−119,88
 - A mid-week run never alerts on the unfinished week.
 - The state file records the current knife episode, the daily warning run, and the interest run, so a repeated run does not re-alert.
 - A run prints a `FUNDING` line every time (Hyperliquid hourly rate, premium, trailing negative run, last cross) and `ALERT: CAPITULATION` only on a new funding cross (≥24 consecutive negative hours, then ≥ 0) no older than 48h — once per cross, with the 70.6%/96.3% caveats and the untested-proxy label; a failed funding fetch prints `FUNDING UNAVAILABLE` and changes nothing.
+- `scripts/funding_chart.py` draws the hourly funding chart (green/red bars, baseline dashed, crossings marked with the live rule) from the same Hyperliquid feed and prints the one-line summary; it is byte-identical in all three homes.
