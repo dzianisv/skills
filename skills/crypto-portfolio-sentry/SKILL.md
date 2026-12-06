@@ -291,7 +291,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Solend cUSDS (SOL.L1, 2nd obligation) | tx-sum: net USDS flow | −$58.24 net (2,165.38 dep 2025-02-14 − 2,223.62 out 2025-09-10) — live $0 (stale entry, fully withdrawn, see below) |
 | Solend cSOL (SOL.L1) | tx-sum: net SOL flow | ~0.0013 SOL net (3.00 dep, 3.00 wd) — live $0 (stale entry, fully withdrawn, see below) |
 | Solend cUSDC (SOL.2) | tx-sum: net USDC flow on SOL.2's obligation | computed live per run — live $0 (stale entry, fully withdrawn, see below) |
-| fragSOL (SOL.L1) | tx-sum: net SOL flow on the fragSOL token account; USD per deposit date (DefiLlama historical) | 43.2530 SOL over 3 mints (Sep–Nov 2025) |
+| fragSOL (SOL.L1) | tx-sum: net SOL flow on the fragSOL token account (tx fee + created-account rent added back — not principal); USD per deposit date (DefiLlama historical); live = balance × fund-account redemption rate × SOL price | 43.2156 SOL ≈ $6,106.28 over 3 deposits (Sep–Nov 2025); rate 1.1493981 SOL (Dec 6, 2026) |
 | jlUSDS (SOL.L1) | tx-sum: net USDS flow on the jlUSDS token account — minted with Sky USDS, NOT USDC (verified Dec 4: the ATA's single tx shows USDS −1,237.02) | $1,237.02 USDS (1 tx) |
 | Storm USDT-SLP (T1) | tx-sum: net USDT flow to/from the Storm USDT vault (TonAPI) | $9,671.87 net (11,630.48 dep − 1,958.61 wd, first 2025-02-03) |
 | Storm TON-SLP (T1) | n/d — TonAPI history returns only 3 transfers netting to 0; mints not visible | check in the Storm app |
@@ -394,6 +394,22 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   (returns `{}`); the rewrite passed None and left the row
   unpriced (runs 3–4). Price it with `price_llama("solana",
   JLUSDS_MINT)` — $1.074 Dec 4.
+- **fragSOL priced at 1× SOL + rent counted as invested (Dec 6,
+  2026 audit):** the lister valued fragSOL at the SOL price (rate
+  is 1.1493981 SOL/fragSOL — position understated ~13%, live
+  $2,188.99 vs correct $2,516.48 at SOL $55) and the invested
+  derivation counted account rent as principal: the first deposit
+  tx's native delta was −3.43740804 SOL = 3.4 deposit + 0.03740304
+  rent (3 created accounts) + fee, so invested printed 43.2530 SOL
+  / $6,115.49 instead of 43.2156 / $6,106.28. Together they faked
+  a NEGATIVE staking yield — the tell that exposed both bugs.
+  Fixes: live = balance × fund-account redemption rate × SOL price
+  (rate unreadable → UNPRICED, never 1×); native-SOL flows add
+  back tx fee + created-account rent when the wallet is fee payer
+  (deposit-cache key bumped to `sol_flow:v2:` so stale values are
+  not reused).
+- **LSTs are priced at redemption rate, never 1× underlying;
+  token units ≠ underlying units.**
 
 **Solend live — tx-history reconciliation (Dec 5, RESOLVED):** the
 obligation's `depositedAmount` field is UNTRUSTED and is never used
@@ -532,7 +548,19 @@ by LP jetton master to price USDT-SLP (rate × $1) and TON-SLP
 once hid fragSOL (39.807133, Token-2022 account) and faked a "sold"
 claim — never query one program alone. SPL prices: DefiLlama coins
 `https://coins.llama.fi/prices/current/solana:<mint>` (Jupiter price
-API returns nothing from this VM). **Solend obligations (Save):**
+API returns nothing from this VM). **fragSOL redemption rate:**
+`getAccountInfo` on the Fragmetric fund account
+`3TK9fNePM4qdKC4dwvDe8Bamv14prDqdVfuANxPeiryb` (the fragSOL mint
+authority; program `fragnAis7Bp6FTsMoa6YcH8UffhEw43Ph79qAiK3iF3`),
+base64 + dataSlice 0..216. Layout from the published restaking IDL
+(fragmetric-labs/solana-anchor-go): discriminator
+`[49,104,168,214,134,180,173,154]` @0, `receipt_token_mint` @120
+(must equal the fragSOL mint), `one_receipt_token_as_sol` u64 LE
+@200 = lamports per whole fragSOL (verified Dec 6, 2026:
+1,149,398,100 = 1.1493981, matching a live third-party mint Dec 4;
+Sanctum's API returns UNSUPPORTED_LST for fragSOL, DeFiLlama has no
+price). Rate unreadable or account validation fails → row UNPRICED
+with the reason, never priced at 1× SOL. **Solend obligations (Save):**
 `getProgramAccounts` on `So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo`
 with memcmp offset 42 = wallet. An obligation holds up to 10
 deposit entries, stride 88 bytes from the first reserve at offset
@@ -717,8 +745,11 @@ this way). 1inch tokens list works but has no fUSDT.
   the jettons request; Dec 4: DeDust LP $4,573.01, Coffee LP
   $1,384.65). Invested still n/d — LP deposit amounts need
   pool tx parsing.
-- fragSOL — priced at SOL price (proxy; not on DefiLlama;
-  July-implied 1.124× SOL, unverified).
+- fragSOL — priced at the Fragmetric fund-account redemption rate
+  (`one_receipt_token_as_sol` ÷1e9; verified Dec 6, 2026 =
+  1.1493981 SOL). The rate updates periodically on-chain and the
+  exit-queue fee is not deducted. Rate unreadable → row UNPRICED,
+  never 1× SOL.
 - fUSDT USD — priced via DeFiLlama by contract (~$1.20, the
   redemption rate — correct for a receipt token; the Aug 19
   redeem was 1.2015, consistent).

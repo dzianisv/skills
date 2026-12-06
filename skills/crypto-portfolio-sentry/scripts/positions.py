@@ -108,8 +108,9 @@ Known gaps (see SKILL.md "Unified listing" for the full list):
 AsterDEX (in-app only, account privacy), Lighter (API returns
 empty), jUSDC contract unresolved (DeBank only), Uniswap V3 NFT
 position #451323 (needs NPM reads), Polygon POL staking, DeDust /
-Coffee LP price (pool lookup ambiguous), fragSOL price (not on
-DefiLlama), fUSDT USD (Fluid exchange rate has no keyless source),
+Coffee LP price (pool lookup ambiguous), fragSOL exit-queue fee
+(not deducted from the redemption-rate value), fUSDT USD (Fluid
+exchange rate has no keyless source),
 Solend exchange rate (July-implied 1.302, unverified), DeBank is
 EVM-only (never for SOL/TON), Jupiter price API returns nothing
 from this VM, 1inch API is key-gated + HTML-blocked from this VM
@@ -234,6 +235,16 @@ USDC_MINT_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 JUP_MINT = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
 JLUSDS_MINT = "j14XLJZSVMcUYpAfajdZRpnfHUpJieZHS4aPektLWvh"
 FRAGSOL_MINT = "FRAGSEthVFL7fdqM8hxfxkfCZzUvmg21cqPJVvC1qdbo"
+# Fragmetric fund account (the fragSOL mint authority). Its
+# one_receipt_token_as_sol field (u64 LE at offset 200, lamports per
+# whole fragSOL) is the redemption rate — verified Dec 6, 2026:
+# 1,149,398,100 = 1.1493981 SOL/fragSOL, matching a live third-party
+# mint Dec 4 (0.011 SOL -> 0.009570336 fragSOL). Layout from the
+# published restaking IDL (fragmetric-labs/solana-anchor-go):
+# discriminator @0, receipt_token_mint @120, supply @192, rate @200.
+FRAGMETRIC_PROGRAM = "fragnAis7Bp6FTsMoa6YcH8UffhEw43Ph79qAiK3iF3"
+FRAGSOL_FUND_ACCOUNT = "3TK9fNePM4qdKC4dwvDe8Bamv14prDqdVfuANxPeiryb"
+FRAG_FUND_DISCRIMINATOR = bytes([49, 104, 168, 214, 134, 180, 173, 154])
 # Solend cUSDC exchange rate: NOT verified live. July snapshot implied
 # 1.302. defi-accountant's 1.287 is older still. Print the
 # July-implied rate, labelled, never as live.
@@ -271,7 +282,7 @@ GAPS = [
     "Polygon POL staking + USDR — contracts unresolved; manual",
     "CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts not in registry; Rabby returns [] from this VM",
     "DeDust / Coffee LP — priced via TonAPI (currencies=usd); invested n/d (LP deposit amounts need pool tx parsing)",
-    "fragSOL — priced at SOL price (proxy; not on DefiLlama; July-implied 1.124x SOL, unverified)",
+    "fragSOL — priced at the Fragmetric fund-account redemption rate (one_receipt_token_as_sol /1e9; verified Dec 6, 2026 = 1.1493981 SOL); rate updates periodically on-chain; exit-queue fee not deducted; rate unreadable -> row UNPRICED, never 1x SOL",
     "fUSDT USD — DeFiLlama by contract (~$1.20, the redemption rate; Aug 19 redeem was 1.2015, consistent)",
     "Morpho vault APY — n/d (GraphQL netApy 0, REST has no APY field)",
     "Morpho exmUSDC invested — n/d (Base deposit history unfetchable keyless: Base Blockscout Cloudflare-blocked from this VM; Base publicnode needs an archive token)",
@@ -644,8 +655,9 @@ class Deposits:
         (a Solend obligation or a receipt-token account). Per mint:
         {"net": net_sent_in (positive), "first": first_deposit_date,
         "txs": [(date, sent_in_amount), ...] for per-date pricing}.
-        Wallet-owned accounts only; native SOL deltas ignore
-        sub-0.01 noise (fees)."""
+        Wallet-owned accounts only; native SOL deltas are principal
+        only — the tx fee and rent for accounts created in the tx
+        are added back (see below), and sub-0.01 residue is noise."""
         if addr in self._sol_flows:
             return self._sol_flows[addr]
         flows = {}
@@ -661,6 +673,22 @@ class Deposits:
                         None)
             if widx is not None and meta.get("preBalances") and meta.get("postBalances"):
                 d = (meta["postBalances"][widx] - meta["preBalances"][widx]) / 1e9
+                # The tx fee and rent for accounts created in this tx
+                # ride inside the wallet's native delta — neither is
+                # deposit principal. Add both back when the wallet
+                # paid (it is the fee payer) so the flow is principal
+                # only. Dec 6, 2026: fragSOL's first deposit delta
+                # was -3.43740804 SOL = 3.4 deposit + 0.03740304 rent
+                # (3 created accounts) + 0.000005 fee; counting rent
+                # overstated invested and faked a negative staking
+                # yield.
+                def _pk(k):
+                    return k.get("pubkey") if isinstance(k, dict) else k
+                if keys and _pk(keys[0]) == wallet:
+                    d += (meta.get("fee") or 0) / 1e9
+                    d += sum(post for pre, post in zip(
+                        meta["preBalances"], meta["postBalances"])
+                        if pre == 0 and post > 0) / 1e9
                 if abs(d) > 0.01:
                     self._acc_flow(flows, "SOL", d, dt)
             pre = {(b["accountIndex"], b["mint"]):
@@ -813,7 +841,9 @@ class Deposits:
             elif failed:
                 out["partial"] = failed
             return out
-        return self._cached(f"sol_flow:{addr}:{mint}", compute)
+        # v2: Dec 6, 2026 rent/fee add-back in sol_wallet_flows —
+        # v1 cached values count account rent as invested.
+        return self._cached(f"sol_flow:v2:{addr}:{mint}", compute)
 
     def sol_usd_at_deposit(self, chain, addr, txs):
         """USD value of per-tx flows, each priced at its own date
@@ -937,6 +967,45 @@ class Lister:
             p = None
         self._llama_cache[key] = p
         return p
+
+    def fragsol_rate(self):
+        """fragSOL redemption rate (SOL per fragSOL) from the
+        Fragmetric fund account's one_receipt_token_as_sol field.
+        Returns (rate, None) or (None, reason). NEVER falls back to
+        1.0: pricing an LST at 1x underlying understated this
+        position by ~13% and faked a negative staking yield (Dec 6,
+        2026 audit) — token units are not underlying units. The
+        account is validated (owner, discriminator, receipt mint)
+        so a Fragmetric migration yields UNPRICED, not a wrong
+        value."""
+        if hasattr(self, "_fragsol_rate"):
+            return self._fragsol_rate
+        rate, err = None, None
+        try:
+            r = sol_rpc("getAccountInfo", [FRAGSOL_FUND_ACCOUNT,
+                        {"encoding": "base64",
+                         "dataSlice": {"offset": 0, "length": 216}}])
+            v = (r or {}).get("value")
+            if not v:
+                err = "fund account not found"
+            elif v.get("owner") != FRAGMETRIC_PROGRAM:
+                err = f"fund account owner {v.get('owner')} is not the Fragmetric program"
+            else:
+                raw = base64.b64decode(v["data"][0])
+                if len(raw) < 216 or raw[:8] != FRAG_FUND_DISCRIMINATOR:
+                    err = "fund account discriminator mismatch"
+                elif b58encode(raw[120:152]) != FRAGSOL_MINT:
+                    err = "fund account receipt mint is not fragSOL"
+                else:
+                    got = int.from_bytes(raw[200:208], "little") / 1e9
+                    if 1.0 <= got <= 3.0:
+                        rate = got
+                    else:
+                        err = f"implausible rate {got} (outside 1.0-3.0)"
+        except Exception as e:
+            err = f"fund account read failed: {e}"
+        self._fragsol_rate = (rate, err)
+        return self._fragsol_rate
 
     def yields(self):
         try:
@@ -1463,9 +1532,27 @@ class Lister:
                 self.add(wallet, "solana", "wallet", "token", "jlUSDS", bal,
                          bal * p if p else None, None, ctx={"ata": ata})
             elif mint == FRAGSOL_MINT:
+                # LST: value = balance x redemption rate x SOL price.
+                # Pricing at 1x SOL (the old code) understated the
+                # position ~13% and faked a negative staking yield
+                # (Dec 6, 2026 audit). Rate unreadable -> UNPRICED
+                # row with the reason, never a silent 1x fallback.
                 p = self.price("solana") or self.price_llama("solana", SOL_MINT)
-                self.add(wallet, "solana", "wallet", "token", "fragSOL", bal,
-                         bal * p if p else None, None, ctx={"ata": ata})
+                rate, rate_err = self.fragsol_rate()
+                if rate is None:
+                    self.notes.append(
+                        f"fragSOL redemption rate unreadable ({rate_err}) "
+                        "— row UNPRICED, never priced at 1x SOL")
+                    self.add(wallet, "solana", "Fragmetric", "restaking",
+                             "fragSOL", bal, None, None, ctx={"ata": ata})
+                else:
+                    self.notes.append(
+                        f"fragSOL priced at redemption rate {rate:.7f} SOL "
+                        "(Fragmetric fund account one_receipt_token_as_sol)")
+                    self.add(wallet, "solana", "Fragmetric", "restaking",
+                             "fragSOL", bal,
+                             bal * rate * p if p else None, None,
+                             ctx={"ata": ata, "rate": rate})
             else:
                 self.notes.append(f"SOL token {mint[:8]}… balance {bal} — unknown mint")
 
