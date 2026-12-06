@@ -450,6 +450,22 @@ is blocked (RPC 403 etc.), the user's statement stands and the row
 is marked "balance unverified, user reports withdrawn", never
 reverted to the old figure.
 
+**Stuck positions — dig into WHY (Dec 6, 2026):** a stuck position
+(balance > 0 but withdrawable = 0, no instant redeem, or in transit
+with no arrival) is never just noted as "it's there". Dig into WHY
+it is stuck, WHY it cannot be retrieved, and WHAT it is waiting for:
+read the news about the protocol/bridge incident, check the
+protocol/bridge status (paused? halted chain? no liquidity? claim
+window?), and find the retrieval path if one exists. Only when
+retrieval is established IMPOSSIBLE is the position written off as a
+realized loss — the rule is "stuck IRREVERSIBLY = loss", not "stuck
+= loss". The two cases this rule was written for: the exmUSDC vault
+(stuck because the vault's assets are locked in defaulted markets,
+withdrawable 0, waiting on loan repayments / liquidity) and the USDR
+LayerZero bridge (stuck because it was sent after the destination
+chain halted — what it waits for is the open question). Each stuck
+position needs its WHY answered in the report, with sources.
+
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
 against the live syrupUSDC token count. In USD terms both Maple
