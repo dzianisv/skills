@@ -10,9 +10,9 @@ close in the bottom third of the range (loc < 0.33):
     weeks. The episode starts on the first loc33 week of a run of
     consecutive loc33 weeks (round 11 first-completion counting), stays
     active while the gate holds at weekly closes, ends when the gate
-    clears OR a weekly close prints loc > 0.67 — so the hourly signal
-    stays suppressed for the whole gate-run, while the alert fires
-    once per loc33 run.
+    clears OR a weekly close prints loc > 0.67. The KNIFE alert fires
+    once per loc33 run. The hourly signal is NOT suppressed inside the
+    episode (Dec 7, 2026 user decision, see GATING below).
   - Daily early warning: gate TRUE and the day's close loc < 0.33. One
     warning per run of consecutive qualifying days. FAIL4 91.9%
     (638/694) vs the knife base 88.2% — the lift is small (+3.7pp);
@@ -55,13 +55,18 @@ dumps lag monthly): funding < 0 for >= 24 consecutive hours, then
 >= 0. One alert per cross, only if the cross is <= 48h old; a failed
 funding fetch is non-fatal (FUNDING UNAVAILABLE, state untouched).
 
-GATING: the live hourly signal (premium 3h streak OR volume 2x) does
-NOT fire while a knife is forming (daily warning run active) or
-confirmed (weekly knife episode active). It prints "suppressed: inside
-knife episode" instead. When the knife ends (interest fires or the
-gate clears), hourly signals resume. The live rule itself is unchanged
-(ALERT_STREAK 3, volume baseline 24h). The pending tier split (24h
-streak) and the 20h volume baseline are still NOT applied.
+GATING: none (Dec 7, 2026 user decision). The live hourly signal
+(premium 3h streak OR volume 2x) fires regardless of knife state —
+daily warning run or weekly knife episode. Rationale (user): the knife
+is only determined at the Friday close, so suppressing the hourly
+signal inside it hides everything that happens during the week (missed
+case: Dec 6, 2026 12:00 UTC, 2.79x taker-buy volume spike, no alert).
+The knife state governs buy language only, not information flow: an
+hourly alert inside a knife carries the context line "Нож по закрытию
+пятницы всё ещё активен, это информация, не подтверждение разворота"
+and never says buy. The live rule itself is unchanged (ALERT_STREAK 3,
+volume baseline 24h). The pending tier split (24h streak) and the 20h
+volume baseline are still NOT applied.
 
 PROVISIONAL (mirror stocks rule 9): if the latest Friday close is not
 yet published (no daily bar on the latest Friday), the weekly bar
@@ -127,8 +132,8 @@ Prints status lines, and ALERT lines when a signal fires.
 State defaults to ~/.cache/alert-crypto-uptrend/state.json.
 --test-notify sends a test message through the configured notifier.
 
-Exit 0 on a good run (even when the premium is negative, when a
-signal is suppressed inside a knife, or on a PROVISIONAL week),
+Exit 0 on a good run (even when the premium is negative or on a
+PROVISIONAL week),
 1 if a required data fetch fails. A failed fetch never touches the
 state, so it cannot break or fake a streak or an episode. A failed
 volume fetch is non-fatal: it prints VOLUME ERROR and the premium
@@ -929,7 +934,7 @@ def main():
     # consecutive loc33 weeks counts once) — the alert identity is the
     # first week of the LAST loc33 run inside the current gate-run, so
     # a new run after a break (e.g. the Dec 4 week after the Nov 27
-    # loc 0.51 week) is a new alert, while the suppression lasts for
+    # loc 0.51 week) is a new alert, while the episode lasts for
     # the whole gate-run.
     latest_i = len(weekly) - 1
     b = latest_i
@@ -1088,41 +1093,40 @@ def main():
         state["alerted"] = False
 
     streak = state["consecutive"]
-    suppressed = episode_active or daily_run_active
-    suppress_note = ("suppressed: inside knife episode"
-                     if episode_active else
-                     "suppressed: inside daily warning run"
-                     if daily_run_active else "")
+    # No gating (Dec 7, 2026): the hourly signal fires inside a knife
+    # too; the knife only adds a context line and forbids buy language.
+    knife_context = ""
+    if episode_active:
+        knife_context = (
+            "\nНож по закрытию пятницы всё ещё активен, это информация, "
+            "не подтверждение разворота."
+        )
+    elif daily_run_active:
+        knife_context = (
+            "\nНож формируется по дневным закрытиям, это информация, "
+            "не подтверждение разворота."
+        )
 
     if streak >= ALERT_STREAK and not state["alerted"]:
-        if suppressed:
-            print(
-                f"suppressed: inside knife episode — premium streak "
-                f"{streak}ч, no alert sent"
-                if episode_active else
-                f"suppressed: inside daily warning run — premium streak "
-                f"{streak}ч, no alert sent"
-            )
-        else:
-            state["alerted"] = True
-            alerted_this_run = True
-            vals = ", ".join(f"{p:+.3f}%" for p in state["last_premiums"])
-            alert = (
-                f"ALERT: PREMIUM — Coinbase premium в плюсе {streak} часа подряд "
-                f"({vals}) — капитал США заходит в BTC. "
-                f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f} "
-                f"(премия {premium:+.3f}%).\n"
-                f"{prob_line(streak)}\n"
-                f"{table_text(streak)}"
-            )
-            print(alert)
-            print(notify(state, alert))
+        state["alerted"] = True
+        alerted_this_run = True
+        vals = ", ".join(f"{p:+.3f}%" for p in state["last_premiums"])
+        alert = (
+            f"ALERT: PREMIUM — Coinbase premium в плюсе {streak} часа подряд "
+            f"({vals}) — капитал США заходит в BTC. "
+            f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f} "
+            f"(премия {premium:+.3f}%)."
+            f"{knife_context}\n"
+            f"{prob_line(streak)}\n"
+            f"{table_text(streak)}"
+        )
+        print(alert)
+        print(notify(state, alert))
     else:
         print(
             f"OK: premium {premium:+.3f}% (Coinbase ${cb:,.2f} vs Binance "
             f"${bn:,.2f}), streak {streak}/{ALERT_STREAK}"
             + (" — already alerted, waiting for reset" if state["alerted"] else "")
-            + (f" — {suppress_note}" if suppressed and streak >= ALERT_STREAK else "")
         )
 
     # Volume: reuse the hourly klines (limit 72 covers the 24h baseline
@@ -1139,25 +1143,20 @@ def main():
     if fired is None:
         print(f"VOLUME ERROR: {detail}")
     elif fired and not state["volume_alerted"]:
-        if suppressed:
-            print(
-                f"suppressed: inside knife episode — buy volume {detail}, "
-                "no alert sent"
-                if episode_active else
-                f"suppressed: inside daily warning run — buy volume "
-                f"{detail}, no alert sent"
-            )
-        else:
-            state["volume_alerted"] = True
-            alerted_this_run = True
-            alert = (
-                f"ALERT: BUY VOLUME — большие объёмы покупок на Binance: {detail}.\n"
-                f"Контекст — премия сейчас {premium:+.3f}%, стрик {streak}ч. "
-                f"{prob_line(streak)}\n"
-                f"{table_text(streak)}"
-            )
-            print(alert)
-            print(notify(state, alert))
+        state["volume_alerted"] = True
+        alerted_this_run = True
+        alert = (
+            f"ALERT: BUY VOLUME — большие объёмы покупок на Binance: {detail}."
+            f"{knife_context}\n"
+            "По истории один такой час объёма давал строгий разворот за "
+            "72 часа в 42,7% случаев — это информация о потоке покупок, "
+            "не подтверждение разворота.\n"
+            f"Контекст — премия сейчас {premium:+.3f}%, стрик {streak}ч. "
+            f"{prob_line(streak)}\n"
+            f"{table_text(streak)}"
+        )
+        print(alert)
+        print(notify(state, alert))
     elif fired:
         print(f"VOLUME OK (still elevated, already alerted): {detail}.")
     else:
