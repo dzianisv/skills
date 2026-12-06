@@ -52,7 +52,7 @@ linear correlation of funding/premium levels vs forward returns is
 ~0 (|r| <= 0.05); tails only. The inside-knife correlation was
 -0.217 pre-2023 but -0.052 post-2023 — basis-trade capital has
 compressed funding extremes and the effect has weakened; the alert
-copy says so. LIVE CHECK is an UNTESTED hourly proxy on Hyperliquid
+copy says so. LIVE CHECK is the hourly Hyperliquid proxy, backtested round 25 thin (n=19, win30d 73.7%)
 fundingHistory (Binance fapi is geo-blocked from this VM, the vision
 dumps lag monthly): funding < 0 for >= 24 consecutive hours, then
 >= 0. One alert per cross, only if the cross is <= 48h old; a failed
@@ -179,7 +179,7 @@ BV_SIP = "https://bitview.space/api/series/supply_in_profit/day1"
 BV_GENESIS = datetime.date(2009, 1, 3)
 BV_SHIFT_DAYS = 2  # Bitview series are label-dated; true date = label - 2d (r9 calibration)
 HL_INFO = "https://api.hyperliquid.xyz/info"
-# Capitulation live proxy (UNTESTED hourly version of the round-15
+# Capitulation live proxy (hourly version of the round-15 rule, backtested round 25 n=19)
 # Binance 8h rule "cross neg->pos after >= 3 negative periods"):
 # Hyperliquid hourly funding < 0 for >= 24 consecutive hours, then >= 0.
 FUNDING_NEG_HOURS = 24
@@ -669,7 +669,7 @@ def daily_mean_premium(day):
 # ---------------------------------------------------------------- capitulation
 # STATE 3 (rounds 15-16, Dec 6, 2026). Tested rule: Binance 8h funding
 # crosses neg->pos after >= 3 negative periods (win30d 72.5%, 79/109).
-# Live check is the UNTESTED hourly proxy on Hyperliquid: funding < 0
+# Live check is the hourly Hyperliquid proxy (round 25: n=19, win30d 73.7%): funding < 0
 # for >= 24 consecutive hours, then >= 0. Informational only — shorts
 # crowded / washout advanced; 97.2% of tested fires printed a new low
 # first. Never a buy signal; the knife state governs.
@@ -970,7 +970,7 @@ def capitulation_alert_text(cap):
         "за возвратом интереса», а не «покупай сейчас»: нож по-прежнему "
         "главный, покупка — когда сработает «интерес вернулся». "
         "Живой чек — почасовой вариант на Hyperliquid (24+ часа в "
-        "минусе), он сам не тестировался; правило тестировалось на "
+        "минусе): на его истории 19 случаев, цена выше через месяц в 73,7%, но выборка маленькая; правило тестировалось на "
         "8-часовом фандинге "
         "Binance, и с 2023 года эффект слабее."
     )
