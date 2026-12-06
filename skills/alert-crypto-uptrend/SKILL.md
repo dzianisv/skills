@@ -7,7 +7,7 @@ description: Watch Bitcoin in three states — KNIFE (falling knife, don't buy: 
 
 > Renamed from strong-hands-watch on Dec 4, 2026 — same signals, same thresholds (3h premium streak, 2× volume); only the name, home and state path changed. Two-state update Dec 5, 2026 (user decision, voice call): KNIFE + INTEREST RETURNED added; the hourly signal is now gated inside a knife. Third state Dec 6, 2026 (user decision, voice call, after rounds 15–16): CAPITULATION funding-cross marker added — informational only, the knife still governs, the hourly signal is unchanged. Three copies, byte-identical: `~/workspace/custom-skills/alert-crypto-uptrend/` (mirror), `~/workspace/repos/trading-harness2/harness2_bench/base/skills/alert-crypto-uptrend/` (canonical), `~/workspace/repos/skills/skills/alert-crypto-uptrend/` (dzianisv/skills copy). `scripts/watch.py` and `scripts/funding_chart.py` are identical in all three — change them in one place and copy to the others.
 
-Watch Bitcoin for the moment US capital and big buyers step in, and get told the hour it happens, not the day after — and, since Dec 5, 2026, get told plainly when it is a falling knife (don't buy) and when interest has returned (can buy) — plus, since Dec 6, 2026, when shorts have capitulated (funding cross: bottom near, watch for interest, still don't buy). Every alert states the action in plain words, no patterns to guess. The one chart (funding, below) is an eyeball aid on request, never part of an alert.
+Watch Bitcoin for the moment US capital and big buyers step in, and get told the hour it happens, not the day after — and, since Dec 5, 2026, get told plainly when it is a falling knife (don't buy) and when interest has returned (can buy) — plus, since Dec 6, 2026, when shorts have capitulated (funding cross: bottom near, watch for interest, still don't buy). Every alert states the action in plain words, no patterns to guess. The one chart (funding, below) is an eyeball aid — on request, and attached to capitulation alerts so the funding move is visible next to the report (Dec 6, 2026).
 
 ## When to use it
 
@@ -147,7 +147,7 @@ MACD, RSI and the volume profile cannot detect strong hands — they are price-d
 ## Running the monitor
 
 ```bash
-python3 scripts/watch.py [--state PATH] [--test-notify]
+python3 scripts/watch.py [--state PATH] [--test-notify] [--test-funding-chart]
 ```
 
 Prints one status line per check (`KNIFE`, `DAILY`, `INTEREST`, `FUNDING` lines every run; the premium/volume lines) and `ALERT` lines when a signal fires. A `PROVISIONAL` line means the latest Friday close is not published yet — no alert, no state change. State defaults to `~/.cache/alert-crypto-uptrend/state.json` and holds the premium streak, the last premiums, the alert flags, plus `knife_episode_active`, `knife_episode_start`, `daily_warning_run` (start date of the current run of qualifying days), `interest_run_start`, `interest_last_week` and `capitulation_last_cross` (ISO time of the last funding cross already seen). Missing new keys are computed from the data on the first run (the episode and the run are derived from the daily bars each run; the state only records what was already alerted). Exit 0 on a good run (including a suppressed signal or a provisional week), 1 if a required data fetch fails. A failed fetch never touches the state, so it cannot break or fake the streak or an episode. A failed volume fetch is non-fatal: it prints `VOLUME ERROR` and the premium result still stands. A failed value-zone fetch is non-fatal: it prints `ZONE UNAVAILABLE` and the interest state is skipped. A failed funding fetch is non-fatal: it prints `FUNDING UNAVAILABLE` and the capitulation state is skipped.
@@ -164,6 +164,8 @@ Draws hourly BTC funding as green (longs pay) / red (shorts pay) bars around a b
 
 The chart changes nothing about decisions: the alert states remain the decision layer — the knife governs, capitulation is context not a buy signal (round 15: win30d 70.6% but 96.3% print a new low first), and the hourly Hyperliquid cross is the untested proxy for the Binance 8h rule. Never read a buy off the chart.
 
+**Chart attached to funding reports (Dec 6, 2026, user request).** The capitulation alert is the only report that mentions funding, so it is the only one that carries the chart. When it fires, `watch.py` sends the full text alert first, unchanged, then generates the chart at a **30-day window** (the negative run and the cross stay clearly visible and the hourly bars stay readable on a phone; the on-request default stays 60d) to `~/workspace/your_files/btc-funding-chart-30d.png` and posts it to both channels: Telegram as a photo with a short caption via `photo_cmd` from the state file (the custom.telegram connector's `send_photo.py`; the full alert text already went out as its own message, so the caption never has to fit Telegram's 1024-char caption limit), and the Crypto chat via a `CHART-ATTACH:` line in the script output that the hourly job includes in its report. **Failure isolation is absolute:** chart generation or photo send failing never blocks, delays or replaces the text alert — it only adds a `CHART FAILED` / `CHART PENDING` line to the run log (and the chat attachment still posts when the PNG was written but the photo send failed). No chart on silent/no-change runs. Knife, daily-warning, interest, premium and volume alerts do not mention funding and keep their current format, no chart. `python3 scripts/watch.py --test-funding-chart` exercises the exact delivery path with a test caption and touches no alert state (verified Dec 6, 2026: Telegram photo message_id 3694).
+
 ## Telegram alerts
 
 The script sends nothing on its own. To get alerts on Telegram, put two fields in the state file:
@@ -171,11 +173,12 @@ The script sends nothing on its own. To get alerts on Telegram, put two fields i
 ```json
 {
   "chat_id": "<your Telegram chat id with the bot>",
-  "notify_cmd": ["python3", "/path/to/send_message.py"]
+  "notify_cmd": ["python3", "/path/to/send_message.py"],
+  "photo_cmd": ["python3", "/path/to/send_photo.py"]
 }
 ```
 
-`notify_cmd` is any command that sends a message when called as `<cmd> <chat_id> <text>`. The token and the chat id never go in this skill or in the script — the notifier owns authentication, and the chat id lives only in the local state file. With no `chat_id` or no `notify_cmd`, an alert prints `TELEGRAM PENDING` and nothing is sent. `--test-notify` sends a test message through the configured notifier.
+`notify_cmd` is any command that sends a message when called as `<cmd> <chat_id> <text>`; `photo_cmd` is any command that sends a photo when called as `<cmd> <chat_id> <photo_path> <caption>` (used only for the funding chart on capitulation alerts — see Funding chart above). The token and the chat id never go in this skill or in the script — the notifier owns authentication, and the chat id lives only in the local state file. With no `chat_id` or no `notify_cmd`, an alert prints `TELEGRAM PENDING` and nothing is sent; with no `photo_cmd`, the chart prints `CHART PENDING` and the text alert still posts. `--test-notify` sends a test message through the configured notifier; `--test-funding-chart` sends the chart through `photo_cmd` with a test caption.
 
 Every alert also goes to the Crypto chat — the hourly job posts the alert text there. Clean runs stay silent in both channels.
 
@@ -194,6 +197,7 @@ Baseline (Dec 4, 2026): premium −0.13%, no signal; LTH distributing (−119,88
 9. **The interest state is a forward test, not a certified signal.** Every interest alert carries the caveats (n=17, 5 episodes, holdout 1/1, +72h 52.9%). Never present it as a 75%+ confirmation.
 10. **If the data fetch fails, log the failure and stay silent.** Never alert on stale data. A failed value-zone fetch skips the interest state only; it never blocks the knife or the hourly signal.
 11. **Capitulation is informational, never a buy signal.** The funding cross (STATE 3) arms attention for interest-returned; the knife still governs and the hourly signal stays suppressed inside it. The 70.6% belongs to the tested Binance 8h rule — the live Hyperliquid hourly proxy (≥24h negative, then ≥ 0) is untested and the effect has weakened since 2023 (inside-knife r −0.217 → −0.052). Every capitulation alert carries the new-low-first caveat (96.3%) and the weakening note. One alert per cross, never on a cross older than 48h.
+12. **The funding chart rides with the capitulation alert, never instead of it.** Text first on both channels, then the 30-day chart image (Telegram photo with short caption, chat image attachment). Chart or photo failure only adds a `CHART FAILED` log line — it never blocks, delays or replaces the text alert. No chart on silent runs or on alerts that do not mention funding.
 
 ## Available connectors
 
@@ -212,3 +216,4 @@ Baseline (Dec 4, 2026): premium −0.13%, no signal; LTH distributing (−119,88
 - The state file records the current knife episode, the daily warning run, and the interest run, so a repeated run does not re-alert.
 - A run prints a `FUNDING` line every time (Hyperliquid hourly rate, premium, trailing negative run, last cross) and `ALERT: CAPITULATION` only on a new funding cross (≥24 consecutive negative hours, then ≥ 0) no older than 48h — once per cross, with the 70.6%/96.3% caveats and the untested-proxy label; a failed funding fetch prints `FUNDING UNAVAILABLE` and changes nothing.
 - `scripts/funding_chart.py` draws the hourly funding chart (green/red bars, baseline dashed, crossings marked with the live rule) from the same Hyperliquid feed and prints the one-line summary; it is byte-identical in all three homes.
+- A capitulation alert posts the full text first on both channels, then the 30-day funding chart image (Telegram photo via `photo_cmd` with a short caption; `CHART-ATTACH:` line for the chat report). Chart/photo failure adds only a `CHART FAILED` log line and never blocks or delays the text; silent runs and non-funding alerts carry no chart. `--test-funding-chart` proves the delivery path without touching alert state.

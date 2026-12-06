@@ -102,8 +102,26 @@ notify_cmd is any command that sends a message when called as
 With no chat_id or no notify_cmd, an alert prints TELEGRAM PENDING
 and nothing is sent.
 
+FUNDING CHART ATTACHMENT (Dec 6, 2026, user request): the capitulation
+alert — the only report that mentions funding — also posts the funding
+chart image (scripts/funding_chart.py, 30-day window so the negative
+run and the cross are readable on a phone) to BOTH channels. Telegram:
+the full text alert sends first, unchanged, then the chart follows as
+a photo with a short caption via photo_cmd from the state file
+(<cmd> <chat_id> <photo_path> <caption>; the connector's send_photo.py).
+Chat: the script prints a CHART-ATTACH line with the image markdown for
+the hourly job to include in its report. Failure isolation is absolute:
+chart generation or photo send failing never blocks, delays or replaces
+the text alert — it only adds a CHART FAILED line to the run log. No
+chart on silent runs; knife/daily/interest/premium/volume alerts do not
+mention funding and keep their format.
+
 Usage:
-    python3 watch.py [--state PATH] [--test-notify]
+    python3 watch.py [--state PATH] [--test-notify] [--test-funding-chart]
+
+--test-funding-chart generates the 30-day chart and sends it through
+photo_cmd with a test caption, exercising the exact delivery path a
+capitulation alert uses. It touches no alert state.
 
 Prints status lines, and ALERT lines when a signal fires.
 State defaults to ~/.cache/alert-crypto-uptrend/state.json.
@@ -158,6 +176,12 @@ HL_INFO = "https://api.hyperliquid.xyz/info"
 FUNDING_NEG_HOURS = 24
 FUNDING_LOOKBACK_DAYS = 14
 FUNDING_CROSS_MAX_AGE_H = 48  # never alert on a stale cross
+# Funding chart attached to capitulation alerts (Dec 6, 2026). 30 days:
+# the negative run and the cross stay clearly visible and the hourly
+# bars stay readable on a phone (the on-request chart defaults to 60d).
+FUNDING_CHART_DAYS = 30
+FUNDING_CHART_PATH = os.path.expanduser(
+    "~/workspace/your_files/btc-funding-chart-30d.png")
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-crypto-uptrend/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
@@ -287,6 +311,54 @@ def notify(state, text):
     if r.returncode != 0:
         return f"NOTIFY FAILED: {r.stderr.strip() or r.stdout.strip()}"
     return f"SENT: {r.stdout.strip()}"
+
+
+def send_funding_chart(state, caption):
+    """Generate the funding chart and send it as a Telegram photo.
+
+    Returns (status_line, chart_path_or_None). NEVER raises: chart
+    failure must not block, delay or replace the text alert, which is
+    always sent before this is called. photo_cmd in the state file is
+    any command called as <cmd> <chat_id> <photo_path> <caption>
+    (the custom.telegram connector's send_photo.py). The caption is
+    short by design — Telegram caps captions at 1024 chars and the
+    full alert text already went out as its own message.
+    """
+    chart_script = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "funding_chart.py")
+    try:
+        r = subprocess.run(
+            [sys.executable, chart_script,
+             "--days", str(FUNDING_CHART_DAYS),
+             "--out", FUNDING_CHART_PATH],
+            capture_output=True, text=True, timeout=120,
+        )
+    except Exception as e:
+        return f"CHART FAILED: chart generation error: {e}", None
+    if r.returncode != 0 or not os.path.exists(FUNDING_CHART_PATH):
+        detail = (r.stderr.strip() or r.stdout.strip()
+                  or f"exit {r.returncode}, no file written")
+        return f"CHART FAILED: chart generation: {detail}", None
+    summary = r.stdout.strip()
+    chat_id = state.get("chat_id")
+    cmd = state.get("photo_cmd")
+    if not chat_id:
+        return (f"CHART PENDING: no chat_id in state file "
+                f"(chart written: {summary})"), FUNDING_CHART_PATH
+    if not cmd:
+        return (f"CHART PENDING: no photo_cmd in state file "
+                f"(chart written: {summary})"), FUNDING_CHART_PATH
+    try:
+        r = subprocess.run(
+            list(cmd) + [str(chat_id), FUNDING_CHART_PATH, caption],
+            capture_output=True, text=True, timeout=90,
+        )
+    except Exception as e:
+        return f"CHART FAILED: photo send error: {e}", FUNDING_CHART_PATH
+    if r.returncode != 0:
+        detail = r.stderr.strip() or r.stdout.strip()
+        return f"CHART FAILED: photo send: {detail}", FUNDING_CHART_PATH
+    return f"CHART SENT: {r.stdout.strip()} ({summary})", FUNDING_CHART_PATH
 
 
 def prob_for_streak(streak):
@@ -740,7 +812,25 @@ def main():
     ap.add_argument("--state", default=DEFAULT_STATE)
     ap.add_argument("--test-notify", action="store_true",
                     help="send a test message through the configured notifier")
+    ap.add_argument("--test-funding-chart", action="store_true",
+                    help="generate the funding chart and send it through "
+                         "photo_cmd with a test caption (delivery-path "
+                         "test; touches no alert state)")
     args = ap.parse_args()
+
+    if args.test_funding_chart:
+        state = load_state(args.state)
+        status, chart_path = send_funding_chart(
+            state,
+            "Тест: график фандинга будет прикрепляться к алертам "
+            "о фандинге")
+        print(status)
+        if chart_path:
+            rel = os.path.relpath(
+                chart_path, os.path.expanduser("~/workspace"))
+            print(f"CHART-ATTACH: ![BTC funding, {FUNDING_CHART_DAYS}d]"
+                  f"(sandbox://workspace/{rel})")
+        return 0 if status.startswith("CHART SENT") else 1
 
     today_utc = datetime.datetime.now(datetime.timezone.utc).date()
     yesterday = today_utc - datetime.timedelta(days=1)
@@ -1104,6 +1194,23 @@ def main():
         print(alert)
         print(notify(state, alert))
         alerted_this_run = True
+        # Funding chart follows the text alert on both channels (Dec 6,
+        # 2026). Text first, always: chart failure never blocks it.
+        caption = (
+            f"Капитуляция шортов: фандинг BTC вышел в плюс после "
+            f"{cap['cross']['neg_hours']}ч в минусе. График фандинга за "
+            f"{FUNDING_CHART_DAYS} дней (Hyperliquid, по часам): красное — "
+            "шорты платят, зелёное — лонги платят."
+        )
+        status, chart_path = send_funding_chart(state, caption)
+        print(status)
+        if chart_path:
+            # The hourly job includes this line in its chat report so
+            # the image posts with the alert there too.
+            rel = os.path.relpath(
+                chart_path, os.path.expanduser("~/workspace"))
+            print(f"CHART-ATTACH: ![BTC funding, {FUNDING_CHART_DAYS}d]"
+                  f"(sandbox://workspace/{rel})")
 
     if not alerted_this_run:
         print(table_text(streak))
