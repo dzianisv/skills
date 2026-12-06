@@ -434,6 +434,22 @@ an audit ("balance change not excluded") must be carried into the
 user-facing answer as uncertainty, never upgraded to a confident
 cause.
 
+**User flows between snapshots (Dec 6, 2026 — the real syrupUSDC
+mistake):** the rule above fixed the price-vs-balance wording, but
+the actual error was deeper: the audit compared two snapshots as if
+nothing happened between them, while the user had ALREADY withdrawn
+money from the position. The diff was his own action, not a data
+error. Rules: (1) before attributing ANY live-vs-recorded
+difference, check for flows between the two timestamps — the
+wallet's recent txs (deposits/withdrawals), the protocol's
+withdrawal queue / pending-redemption state, and the user's own
+stated actions in chat; (2) a user-stated withdrawal/deposit is a
+FACT — never re-derive it from prices, and never report a position
+as intact after the user said he withdrew; (3) if the on-chain read
+is blocked (RPC 403 etc.), the user's statement stands and the row
+is marked "balance unverified, user reports withdrawn", never
+reverted to the old figure.
+
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
 against the live syrupUSDC token count. In USD terms both Maple
