@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alert crypto uptrend — two states + the live hourly signal (BTC).
+"""Alert crypto uptrend — three states + the live hourly signal (BTC).
 
 STATE 1 — KNIFE (certified, rounds 11-12, Dec 5, 2026). The knife gate
 (dd <= -10% from the trailing 364-day max of daily closes, OR the close
@@ -34,6 +34,27 @@ but n=17, 5 episodes, holdout 1/1, +72h 52.9% — a forward test of the
 rule, not a proven signal. The round-10 demand check (daily mean
 Coinbase premium) is CONTEXT in the alert, never a gate.
 
+STATE 3 — CAPITULATION (funding cross, rounds 15-16, Dec 6, 2026 —
+informational, NOT a buy signal). Tested rule (Binance BTCUSDT perp
+funding, 8h, 2020-2026): funding crosses from negative to positive
+after >= 3 consecutive negative periods — win30d 70.6% (n=109, 32
+clusters, main 76.0% / holdout 66.1%), median +30d +4.37% (base rate
+55.2%). Deeply negative funding (< -0.01%/8h): win30d 68.2%, median
++8.90%. BUT 80.7% of fires are inside knife episodes, 96.3% print a
+lower low within 28 days, median max adverse excursion -6.8% — it is
+a "shorts crowded, washout advanced" marker that arms attention for
+STATE 2, never a buy trigger; the knife state still governs.
+Outside knives the edge mostly vanishes (n=21, unproven). Round 16:
+linear correlation of funding/premium levels vs forward returns is
+~0 (|r| <= 0.05); tails only. The inside-knife correlation was
+-0.217 pre-2023 but -0.052 post-2023 — basis-trade capital has
+compressed funding extremes and the effect has weakened; the alert
+copy says so. LIVE CHECK is an UNTESTED hourly proxy on Hyperliquid
+fundingHistory (Binance fapi is geo-blocked from this VM, the vision
+dumps lag monthly): funding < 0 for >= 24 consecutive hours, then
+>= 0. One alert per cross, only if the cross is <= 48h old; a failed
+funding fetch is non-fatal (FUNDING UNAVAILABLE, state untouched).
+
 GATING: the live hourly signal (premium 3h streak OR volume 2x) does
 NOT fire while a knife is forming (daily warning run active) or
 confirmed (weekly knife episode active). It prints "suppressed: inside
@@ -51,7 +72,9 @@ week completes.
 Data: Binance daily klines (vision host) for the knife frame;
 CoinMetrics community (CapMVRVCur, CapMrktCurUSD, SplyCur, IssTotUSD)
 + Bitview (supply_in_profit) for the value zone; Coinbase hourly
-candles + Binance hourly klines for the daily mean premium. All keyless.
+candles + Binance hourly klines for the daily mean premium;
+Hyperliquid fundingHistory (hourly BTC funding + premium) for the
+capitulation check. All keyless.
 The value-zone inputs lag ~1 day (CoinMetrics) — if they are >7 days
 old at check time, the interest alert says so. If any zone input is
 not fetchable, the zone is evaluated honestly on what is known
@@ -92,7 +115,9 @@ signal is suppressed inside a knife, or on a PROVISIONAL week),
 state, so it cannot break or fake a streak or an episode. A failed
 volume fetch is non-fatal: it prints VOLUME ERROR and the premium
 result still stands. A failed value-zone fetch is non-fatal: it prints
-ZONE UNAVAILABLE and the interest state is skipped.
+ZONE UNAVAILABLE and the interest state is skipped. A failed funding
+fetch is non-fatal: it prints FUNDING UNAVAILABLE and the capitulation
+state is skipped.
 """
 
 import argparse
@@ -126,6 +151,13 @@ CM_BASE = (
 BV_SIP = "https://bitview.space/api/series/supply_in_profit/day1"
 BV_GENESIS = datetime.date(2009, 1, 3)
 BV_SHIFT_DAYS = 2  # Bitview series are label-dated; true date = label - 2d (r9 calibration)
+HL_INFO = "https://api.hyperliquid.xyz/info"
+# Capitulation live proxy (UNTESTED hourly version of the round-15
+# Binance 8h rule "cross neg->pos after >= 3 negative periods"):
+# Hyperliquid hourly funding < 0 for >= 24 consecutive hours, then >= 0.
+FUNDING_NEG_HOURS = 24
+FUNDING_LOOKBACK_DAYS = 14
+FUNDING_CROSS_MAX_AGE_H = 48  # never alert on a stale cross
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-crypto-uptrend/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
@@ -184,6 +216,19 @@ def fetch_json(url, timeout=30):
         return json.load(r)
 
 
+def post_json(url, payload, timeout=30):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "alert-crypto-uptrend/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
 def load_state(path):
     try:
         with open(path) as f:
@@ -200,6 +245,7 @@ def load_state(path):
     s.setdefault("daily_warning_run", None)
     s.setdefault("interest_run_start", None)
     s.setdefault("interest_last_week", None)
+    s.setdefault("capitulation_last_cross", None)
     return {
         **s,
         "consecutive": int(s["consecutive"]),
@@ -211,6 +257,7 @@ def load_state(path):
         "daily_warning_run": s["daily_warning_run"],
         "interest_run_start": s["interest_run_start"],
         "interest_last_week": s["interest_last_week"],
+        "capitulation_last_cross": s["capitulation_last_cross"],
     }
 
 
@@ -522,6 +569,64 @@ def daily_mean_premium(day):
         return None
 
 
+# ---------------------------------------------------------------- capitulation
+# STATE 3 (rounds 15-16, Dec 6, 2026). Tested rule: Binance 8h funding
+# crosses neg->pos after >= 3 negative periods (win30d 70.6%, n=109).
+# Live check is the UNTESTED hourly proxy on Hyperliquid: funding < 0
+# for >= 24 consecutive hours, then >= 0. Informational only — shorts
+# crowded / washout advanced; 96.3% of tested fires printed a new low
+# first. Never a buy signal; the knife state governs.
+
+def fetch_funding_history():
+    """Hyperliquid hourly BTC funding, last FUNDING_LOOKBACK_DAYS.
+    Returns rows sorted by time: {time_ms, rate, premium} with rate and
+    premium as decimal fractions (0.0000125 = 0.00125%/hr baseline)."""
+    start_ms = int(
+        (datetime.datetime.now(datetime.timezone.utc)
+         - datetime.timedelta(days=FUNDING_LOOKBACK_DAYS)).timestamp() * 1000)
+    rows = post_json(HL_INFO, {
+        "type": "fundingHistory", "coin": "BTC", "startTime": start_ms,
+    }, timeout=30)
+    out = [{
+        "time_ms": int(r["time"]),
+        "rate": float(r["fundingRate"]),
+        "premium": float(r["premium"]),
+    } for r in rows]
+    out.sort(key=lambda r: r["time_ms"])
+    return out
+
+
+def check_capitulation(rows):
+    """Pure check over hourly funding rows (sorted by time).
+    Returns dict: rate/premium of the last hour, neg_run (trailing
+    consecutive negative hours, 0 when the last hour is >= 0), and
+    cross = {time_ms, neg_hours} for the most recent hour with
+    rate >= 0 immediately preceded by >= FUNDING_NEG_HOURS consecutive
+    negative hours, else None. A gap > 1.5h breaks a run."""
+    if not rows:
+        return None
+    run = 0
+    cross = None
+    prev_ms = None
+    for r in rows:
+        contiguous = prev_ms is not None and r["time_ms"] - prev_ms <= 1.5 * 3600_000
+        if r["rate"] < 0:
+            run = run + 1 if contiguous else 1
+        else:
+            if contiguous and run >= FUNDING_NEG_HOURS:
+                cross = {"time_ms": r["time_ms"], "neg_hours": run}
+            run = 0
+        prev_ms = r["time_ms"]
+    last = rows[-1]
+    return {
+        "rate": last["rate"],
+        "premium": last["premium"],
+        "last_ms": last["time_ms"],
+        "neg_run": run,
+        "cross": cross,
+    }
+
+
 # ---------------------------------------------------------------- hourly signal
 def check_volume(klines):
     """Returns (fired, detail_ru) or (None, error). klines: Binance 1h."""
@@ -607,6 +712,29 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
     return text
 
 
+def capitulation_alert_text(cap):
+    cross_dt = datetime.datetime.fromtimestamp(
+        cap["cross"]["time_ms"] / 1000, datetime.timezone.utc)
+    return (
+        f"ALERT: CAPITULATION — фандинг BTC на Hyperliquid вышел в плюс "
+        f"{cross_dt:%d %b %H:%M} UTC после {cap['cross']['neg_hours']} часов "
+        f"в минусе (сейчас фандинг {cap['rate'] * 100:+.5f}%/час, премия "
+        f"перпа {cap['premium'] * 100:+.3f}%).\n"
+        "Капитуляция шортов — не сигнал покупать. Фандинг долго был "
+        "отрицательным: шорты платили лонгам, толпа стояла в шортах. "
+        "Теперь он перешёл в плюс. По истории Binance 2020–2026 после "
+        "такого перехода (3 и больше отрицательных периодов по 8 часов) "
+        "цена через месяц была выше в 70,6% случаев (109 случаев), "
+        "медиана +4,4%. Но в 96% случаев сначала был новый минимум, "
+        "типичная просадка по пути −6,8%. Это значит «дно близко, следи "
+        "за возвратом интереса», а не «покупай сейчас»: нож по-прежнему "
+        "главный, покупка — когда сработает «интерес вернулся». "
+        "Живой чек — почасовой вариант на Hyperliquid (24+ часа в "
+        "минусе); само правило тестировалось на 8-часовом фандинге "
+        "Binance, и с 2023 года эффект слабее."
+    )
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--state", default=DEFAULT_STATE)
@@ -670,6 +798,38 @@ def main():
         zone_data = fetch_zone_data()
     except Exception as e:
         print(f"ZONE UNAVAILABLE: could not fetch zone data: {e}")
+
+    # --- capitulation (STATE 3, best-effort; failure skips it only).
+    # Informational: fires once per funding cross, never on a stale one.
+    cap = None
+    fire_capitulation = False
+    try:
+        cap = check_capitulation(fetch_funding_history())
+    except Exception as e:
+        print(f"FUNDING UNAVAILABLE: could not fetch funding history: {e}")
+    if cap is not None:
+        cross = cap["cross"]
+        if cross is None:
+            cross_txt = f"no cross after >={FUNDING_NEG_HOURS}h negative in lookback"
+        else:
+            cross_dt = datetime.datetime.fromtimestamp(
+                cross["time_ms"] / 1000, datetime.timezone.utc)
+            age_h = (datetime.datetime.now(datetime.timezone.utc).timestamp()
+                     - cross["time_ms"] / 1000) / 3600
+            cross_txt = (
+                f"last cross {cross_dt:%d %b %H:%M} UTC after "
+                f"{cross['neg_hours']}h negative ({age_h:.0f}h ago)"
+            )
+            if state.get("capitulation_last_cross") != cross_dt.isoformat() \
+                    and age_h <= FUNDING_CROSS_MAX_AGE_H:
+                fire_capitulation = True
+            # Record even a stale cross as seen: it must never fire late.
+            state["capitulation_last_cross"] = cross_dt.isoformat()
+        print(
+            f"FUNDING: {cap['rate'] * 100:+.5f}%/hr, premium "
+            f"{cap['premium'] * 100:+.3f}%, negative run {cap['neg_run']}h, "
+            f"{cross_txt}"
+        )
 
     # --- weekly knife episode, derived from the data.
     # The episode is the gate-run: it starts at a loc33 week, stays
@@ -914,7 +1074,7 @@ def main():
         state["volume_alerted"] = False
         print(f"VOLUME OK: {detail}.")
 
-    # --- emit the two-state alerts (after the hourly evaluation, so a
+    # --- emit the state alerts (after the hourly evaluation, so a
     # fetch failure above aborts before anything is sent or saved)
     if fire_knife:
         alert = knife_alert_text(ep_week, weekly[ep_start]["close"],
@@ -936,6 +1096,11 @@ def main():
         alert = interest_alert_text(
             interest_week["week"], interest_week["close"],
             interest_week["loc"], interest_zone, prem_mean, yesterday)
+        print(alert)
+        print(notify(state, alert))
+        alerted_this_run = True
+    if fire_capitulation:
+        alert = capitulation_alert_text(cap)
         print(alert)
         print(notify(state, alert))
         alerted_this_run = True
