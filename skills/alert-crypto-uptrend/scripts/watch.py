@@ -293,6 +293,7 @@ def load_state(path):
     s.setdefault("interest_run_start", None)
     s.setdefault("interest_last_week", None)
     s.setdefault("capitulation_last_cross", None)
+    s.setdefault("knife_early_low", None)
     return {
         **s,
         "consecutive": int(s["consecutive"]),
@@ -305,6 +306,7 @@ def load_state(path):
         "interest_run_start": s["interest_run_start"],
         "interest_last_week": s["interest_last_week"],
         "capitulation_last_cross": s["capitulation_last_cross"],
+        "knife_early_low": s["knife_early_low"],
     }
 
 
@@ -672,23 +674,79 @@ def daily_mean_premium(day):
 # crowded / washout advanced; 97.2% of tested fires printed a new low
 # first. Never a buy signal; the knife state governs.
 
-def fetch_funding_history():
+FUNDING_CACHE_MAX_AGE_H = 6
+
+
+def funding_cache_path(state_path):
+    return os.path.join(os.path.dirname(os.path.abspath(state_path)),
+                        "funding_cache.json")
+
+
+def save_funding_cache(state_path, rows, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    path = funding_cache_path(state_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"fetched_at": now.isoformat(), "rows": rows}, f)
+    os.replace(tmp, path)
+
+
+def load_funding_cache(state_path, now=None):
+    """(rows, age_h) from cache, or (None, None). Age is hours since
+    the successful fetch that wrote the cache."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        with open(funding_cache_path(state_path)) as f:
+            data = json.load(f)
+        fetched = datetime.datetime.fromisoformat(data["fetched_at"])
+        rows = data["rows"]
+        if not rows:
+            return None, None
+        return rows, (now - fetched).total_seconds() / 3600
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        return None, None
+
+
+def fetch_funding_history(state_path=None):
     """Hyperliquid hourly BTC funding, last FUNDING_LOOKBACK_DAYS.
-    Returns rows sorted by time: {time_ms, rate, premium} with rate and
-    premium as decimal fractions (0.0000125 = 0.00125%/hr baseline)."""
+    Returns (rows, source, cache_age_h): source is "live" or "cache".
+    Rows sorted by time: {time_ms, rate, premium}, decimal fractions.
+    On fetch failure (IncompleteRead / 429, seen Dec 6-7 2026) falls
+    back to the cache next to the state file when it is younger than
+    FUNDING_CACHE_MAX_AGE_H; a stale cache raises with its age named,
+    so the capitulation check never silently skips on fresh data and
+    never runs on stale data."""
     start_ms = int(
         (datetime.datetime.now(datetime.timezone.utc)
          - datetime.timedelta(days=FUNDING_LOOKBACK_DAYS)).timestamp() * 1000)
-    rows = post_json(HL_INFO, {
-        "type": "fundingHistory", "coin": "BTC", "startTime": start_ms,
-    }, timeout=30)
+    try:
+        rows = post_json(HL_INFO, {
+            "type": "fundingHistory", "coin": "BTC", "startTime": start_ms,
+        }, timeout=30)
+    except Exception as e:
+        if state_path is not None:
+            cached, age_h = load_funding_cache(state_path)
+            if cached is not None and age_h <= FUNDING_CACHE_MAX_AGE_H:
+                return cached, "cache", age_h
+            if cached is not None:
+                raise RuntimeError(
+                    f"fetch failed ({e}); funding cache stale "
+                    f"({age_h:.1f}h old, limit {FUNDING_CACHE_MAX_AGE_H}h) "
+                    "— capitulation not evaluated") from e
+        raise
     out = [{
         "time_ms": int(r["time"]),
         "rate": float(r["fundingRate"]),
         "premium": float(r["premium"]),
     } for r in rows]
     out.sort(key=lambda r: r["time_ms"])
-    return out
+    if state_path is not None and out:
+        try:
+            save_funding_cache(state_path, out)
+        except OSError:
+            pass  # cache is best-effort; live rows still stand
+    return out, "live", 0.0
 
 
 def check_capitulation(rows):
@@ -745,6 +803,77 @@ def check_volume(klines):
     return fired, detail
 
 
+# ---------------------------------------------------------------- knife state
+def knife_early_low(week_fri, week_low, daily):
+    """Round 19 tracking: did a new low below the knife week's low
+    print in the first 7 days after the Friday close? Returns dict
+    {printed, low, date} — low/date of the lowest bar in the window
+    (None when the window has no bars yet). Once printed, another low
+    in days 8-28 is 53.3% (32/60), 60.9% (14/23) when depth < -45% —
+    the 87.4% unconditional rate no longer applies."""
+    window = [b for b in daily
+              if week_fri < b["date"] <= week_fri + datetime.timedelta(days=7)]
+    if not window:
+        return {"printed": False, "low": None, "date": None}
+    lowest = min(window, key=lambda b: b["low"])
+    return {
+        "printed": lowest["low"] < week_low,
+        "low": lowest["low"],
+        "date": lowest["date"].isoformat(),
+    }
+
+
+def another_low_rate(dd):
+    """(rate_txt, deep) for the another-low probability after the
+    early low printed (round 19)."""
+    if dd is not None and dd < -0.45:
+        return "60,9% (14 из 23, глубина ниже −45%)", True
+    return "53,3% (32 из 60)", False
+
+
+def intraweek_state(daily, today):
+    """Current Sat-Fri week so far + today, from daily bars (the last
+    bar is the in-progress day). Intraweek loc is UNTESTED as a signal
+    — information only, the weekly close still decides the state."""
+    fri = today + datetime.timedelta(days=(4 - today.weekday()) % 7)
+    start = fri - datetime.timedelta(days=6)
+    bars = [b for b in daily if start <= b["date"] <= today]
+    if not bars:
+        return None
+    hi = max(b["high"] for b in bars)
+    lo = min(b["low"] for b in bars)
+    last = bars[-1]
+    return {
+        "week_fri": fri, "high": hi, "low": lo,
+        "price": last["close"],
+        "week_loc": loc_of(last["close"], hi, lo),
+        "today_loc": loc_of(last["close"], last["high"], last["low"]),
+        "today": last["date"],
+    }
+
+
+def intraweek_line(iw, knife_week_low=None):
+    """(log_line, alert_context_ru) for the intraweek state."""
+    vs = ""
+    if knife_week_low:
+        vs = (f", цена {iw['price'] / knife_week_low - 1:+.1%} к минимуму "
+              f"недели ножа ${knife_week_low:,.0f}")
+    log = (
+        f"INTRAWEEK: week to {iw['week_fri']} loc {iw['week_loc']:.2f} "
+        f"(low ${iw['low']:,.0f}, high ${iw['high']:,.0f}), today "
+        f"{iw['today']} loc {iw['today_loc']:.2f}, price "
+        f"${iw['price']:,.0f}{vs} (intraweek loc untested as signal)"
+    )
+    ru = (
+        f"Текущая неделя пока: закрытие в диапазоне loc "
+        f"{iw['week_loc']:.2f} (минимум ${iw['low']:,.0f}, максимум "
+        f"${iw['high']:,.0f}), сегодня loc {iw['today_loc']:.2f}, цена "
+        f"${iw['price']:,.0f}{vs}. Внутринедельный loc как сигнал не "
+        "тестировался, это информация; состояние решает закрытие пятницы."
+    )
+    return log, ru
+
+
 # ---------------------------------------------------------------- alert copy
 def knife_alert_text(week, close, dd, loc):
     dd_txt = f"{dd:+.1%}" if dd is not None else "n/d"
@@ -764,15 +893,27 @@ def knife_alert_text(week, close, dd, loc):
     )
 
 
-def daily_warning_text(day, close, loc):
-    return (
+def daily_warning_text(day, close, loc, inside_knife=False):
+    head = (
         f"ALERT: DAILY WARNING — день {day:%d %b %Y}, закрытие "
         f"${close:,.0f}, внизу диапазона (loc {loc:.2f}).\n"
+    )
+    if inside_knife:
+        # Dec 7, 2026: daily warning fires inside a weekly knife too,
+        # as information (same principle as the hourly unsuppression).
+        return head + (
+            "День закрылся внизу своего диапазона внутри активного ножа "
+            "по закрытию пятницы. По истории после таких дней новый "
+            "минимум в течение 4 недель — в 91,9% случаев (638 из 694), "
+            "но в ноже это почти обычно (база 88,2%). Это информация, "
+            "не новый сигнал: нож уже активен, одной суммой не покупать."
+        )
+    return head + (
         "Нож формируется. Биткоин падает, день закрылся внизу своего "
         "диапазона. По истории после таких дней новый минимум в течение "
-        "4 недель — в 92% случаев, но в ноже это почти обычно (88%). "
-        "Ждём пятницы: если неделя тоже закроется внизу — это нож, "
-        "не покупать."
+        "4 недель — в 91,9% случаев (638 из 694), но в ноже это почти "
+        "обычно (база 88,2%). Ждём пятницы: если неделя тоже закроется "
+        "внизу — это нож, не покупать."
     )
 
 
@@ -921,8 +1062,15 @@ def main():
     # Informational: fires once per funding cross, never on a stale one.
     cap = None
     fire_capitulation = False
+    funding_source = ""
     try:
-        cap = check_capitulation(fetch_funding_history())
+        funding_rows, source, cache_age_h = fetch_funding_history(args.state)
+        cap = check_capitulation(funding_rows)
+        if source == "cache":
+            funding_source = f" (cache, {cache_age_h:.1f}h old)"
+            print(f"FUNDING CACHE: live fetch failed, using cache "
+                  f"{cache_age_h:.1f}h old (limit "
+                  f"{FUNDING_CACHE_MAX_AGE_H}h)")
     except Exception as e:
         print(f"FUNDING UNAVAILABLE: could not fetch funding history: {e}")
     if cap is not None:
@@ -946,7 +1094,7 @@ def main():
         print(
             f"FUNDING: {cap['rate'] * 100:+.5f}%/hr, premium "
             f"{cap['premium'] * 100:+.3f}%, negative run {cap['neg_run']}h, "
-            f"{cross_txt}"
+            f"{cross_txt}{funding_source}"
         )
 
     # --- weekly knife episode, derived from the data.
@@ -1037,6 +1185,37 @@ def main():
             f"{interest_week['loc']:.2f}, gate {interest_week['gate']})"
         )
 
+    # Early-low tracking (round 19): once the predicted new low has
+    # printed in week 1, another low is 53.3% / 60.9% deep, not 87%.
+    early = None
+    if episode_active:
+        kw = weekly[ep_start]
+        early = knife_early_low(kw["week"], kw["low"], daily)
+        state["knife_early_low"] = {
+            "week": kw["week"].isoformat(), "week_low": kw["low"],
+            **early,
+        }
+        if early["printed"]:
+            rate_txt, _ = another_low_rate(kw["dd"])
+            knife_line += (
+                f"; early low printed {early['date']} "
+                f"${early['low']:,.0f} below week low ${kw['low']:,.0f} "
+                f"— another low {rate_txt}"
+            )
+        else:
+            knife_line += "; early low not printed yet"
+    else:
+        state["knife_early_low"] = None
+
+    # Intraweek state (untested as signal; printed every run and
+    # carried in hourly alert context so the week is not a black box
+    # between Friday closes).
+    iw = intraweek_state(daily, today_utc)
+    iw_log, iw_ru = ("", "")
+    if iw is not None:
+        iw_log, iw_ru = intraweek_line(
+            iw, weekly[ep_start]["low"] if episode_active else None)
+
     # Interest outranks knife: a loc67 week ends the episode.
     fire_interest = False
     if interest_qualifies:
@@ -1071,10 +1250,12 @@ def main():
         state["knife_episode_active"] = False
         state["knife_episode_start"] = None
     print(knife_line)
+    if iw_log:
+        print(iw_log)
 
-    # Daily warning: fires on a new run, unless the weekly knife episode
-    # is already active (the confirmed alert covers it — the warning is
-    # an early warning, not a repeat).
+    # Daily warning: fires on a new run of qualifying days, including
+    # inside an active weekly knife episode (Dec 7, 2026: information
+    # flow is not suppressed; copy carries the knife context).
     fire_daily = False
     if daily_run_active:
         prev = state.get("daily_warning_run")
@@ -1086,7 +1267,7 @@ def main():
                             <= daily[last_idx]["date"])
             except ValueError:
                 same_run = False
-        if not same_run and not episode_active:
+        if not same_run:
             fire_daily = True
         state["daily_warning_run"] = daily_run_start.isoformat()
         print(
@@ -1119,7 +1300,16 @@ def main():
     # No gating (Dec 7, 2026): the hourly signal fires inside a knife
     # too; the knife only adds a context line and forbids buy language.
     knife_context = ""
-    if episode_active:
+    if episode_active and early is not None and early["printed"]:
+        rate_txt, _ = another_low_rate(weekly[ep_start]["dd"])
+        knife_context = (
+            "\nНож по закрытию пятницы активен, но предсказанный "
+            f"минимум уже напечатался {early['date']} "
+            f"(${early['low']:,.0f}). Ещё один минимум ниже по истории "
+            f"— {rate_txt}, не 87%. Это информация, не подтверждение "
+            "разворота."
+        )
+    elif episode_active:
         knife_context = (
             "\nНож по закрытию пятницы всё ещё активен, это информация, "
             "не подтверждение разворота."
@@ -1129,6 +1319,8 @@ def main():
             "\nНож формируется по дневным закрытиям, это информация, "
             "не подтверждение разворота."
         )
+    if iw_ru:
+        knife_context += "\n" + iw_ru
 
     if streak >= ALERT_STREAK and not state["alerted"]:
         state["alerted"] = True
@@ -1199,7 +1391,8 @@ def main():
         d = daily[last_idx]
         alert = daily_warning_text(
             d["date"], d["close"],
-            loc_of(d["close"], d["high"], d["low"]))
+            loc_of(d["close"], d["high"], d["low"]),
+            inside_knife=episode_active)
         print(alert)
         print(notify(state, alert))
         alerted_this_run = True
