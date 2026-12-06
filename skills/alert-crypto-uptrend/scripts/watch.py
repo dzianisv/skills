@@ -6,8 +6,11 @@ STATE 1 — KNIFE (certified, rounds 11-12, Dec 5, 2026). The knife gate
 below a falling 210-day MA, slope = ma210 now vs 70 days ago < 0) plus a
 close in the bottom third of the range (loc < 0.33):
   - Weekly: gate TRUE and the Friday close loc < 0.33. One alert per
-    knife episode. FAIL4 83.2% (79/95, 2014-2026): a new low within 4
-    weeks. The episode starts on the first loc33 week of a run of
+    knife episode. New low within 4 weeks: 87.4% (76/87) Binance, 83.9%
+    (94/112) Bitstamp (published btc-dip-backtests knife.py;
+    round 11's 83.2% superseded). Round 19: after the early low
+    prints in week 1, another low days 8-28 is 53.3%/51.9%
+    (60.9%/58.3% deep cell), not 87%. The episode starts on the first loc33 week of a run of
     consecutive loc33 weeks (round 11 first-completion counting), stays
     active while the gate holds at weekly closes, ends when the gate
     clears OR a weekly close prints loc > 0.67. The KNIFE alert fires
@@ -17,7 +20,7 @@ close in the bottom third of the range (loc < 0.33):
     warning per run of consecutive qualifying days. FAIL4 91.9%
     (638/694) vs the knife base 88.2% — the lift is small (+3.7pp);
     the warning says "wait for Friday", it never carries the weekly
-    83% rate. Median lead over the Friday close: 3 days.
+    87% rate. Median lead over the Friday close: 3 days.
   CORRECTION (round 12): round 11's "LOW30 84.4%" was the composite
   (new low within 30d OR lower close), mislabelled as "close lower".
   The pure close-lower rate is 38.5% weekly / 41.5% daily — a coin
@@ -29,19 +32,19 @@ STATE 2 — INTEREST RETURNED (forward test, rounds 9-10 — NOT a
 certified rule). Weekly close in the top third (loc > 0.67) AND the
 value zone holds (>= 2 of 4 at the Friday close): MVRV < 1.0, Puell
 < 0.5, % supply in profit < 55%, price <= 1.10 x realized price.
-One alert per run of consecutive qualifying weeks. O1 76.5% (13/17)
-but n=17, 5 episodes, holdout 1/1, +72h 52.9% — a forward test of the
+One alert per run of consecutive qualifying weeks. Published
+variants 72.7% (8/11) Binance, 60.9% (14/23) Bitstamp (original
+construction 76.5% (13/17)); missed growth +10.4% — a forward test of the
 rule, not a proven signal. The round-10 demand check (daily mean
 Coinbase premium) is CONTEXT in the alert, never a gate.
 
 STATE 3 — CAPITULATION (funding cross, rounds 15-16, Dec 6, 2026 —
 informational, NOT a buy signal). Tested rule (Binance BTCUSDT perp
 funding, 8h, 2020-2026): funding crosses from negative to positive
-after >= 3 consecutive negative periods — win30d 70.6% (n=109, 32
-clusters, main 76.0% / holdout 66.1%), median +30d +4.37% (base rate
-55.2%). Deeply negative funding (< -0.01%/8h): win30d 68.2%, median
-+8.90%. BUT 80.7% of fires are inside knife episodes, 96.3% print a
-lower low within 28 days, median max adverse excursion -6.8% — it is
+after >= 3 consecutive negative periods — win30d 72.5% (79/109, published funding.py close-entry;
+round 15's 70.6% superseded), median +30d +4.5% (base rate 55.2%). Deeply negative funding (< -0.01%/8h): win30d 68.2%, median
++8.90%. BUT 80.7% of fires are inside knife episodes, 97.2% print a
+lower low first, median adverse -4.3% daily closes — it is
 a "shorts crowded, washout advanced" marker that arms attention for
 STATE 2, never a buy trigger; the knife state still governs.
 Outside knives the edge mostly vanishes (n=21, unproven). Round 16:
@@ -150,6 +153,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 import urllib.request
 
 COINBASE_TICKER = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
@@ -239,10 +243,25 @@ ZONE_NAMES = {
 }
 
 
+def _open_json(req, timeout=30, attempts=3):
+    # Retry with backoff: Hyperliquid/Binance intermittently truncate
+    # responses (IncompleteRead, seen Dec 6-7, 2026) — a truncated read
+    # must not silently skip the capitulation check.
+    last = None
+    for i in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except Exception as e:
+            last = e
+            if i + 1 < attempts:
+                time.sleep(5 * (i + 1))  # HL rate-limits (429) bursts
+    raise last
+
+
 def fetch_json(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": "alert-crypto-uptrend/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    return _open_json(req, timeout=timeout)
 
 
 def post_json(url, payload, timeout=30):
@@ -254,8 +273,7 @@ def post_json(url, payload, timeout=30):
             "User-Agent": "alert-crypto-uptrend/1.0",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    return _open_json(req, timeout=timeout)
 
 
 def load_state(path):
@@ -648,10 +666,10 @@ def daily_mean_premium(day):
 
 # ---------------------------------------------------------------- capitulation
 # STATE 3 (rounds 15-16, Dec 6, 2026). Tested rule: Binance 8h funding
-# crosses neg->pos after >= 3 negative periods (win30d 70.6%, n=109).
+# crosses neg->pos after >= 3 negative periods (win30d 72.5%, 79/109).
 # Live check is the UNTESTED hourly proxy on Hyperliquid: funding < 0
 # for >= 24 consecutive hours, then >= 0. Informational only — shorts
-# crowded / washout advanced; 96.3% of tested fires printed a new low
+# crowded / washout advanced; 97.2% of tested fires printed a new low
 # first. Never a buy signal; the knife state governs.
 
 def fetch_funding_history():
@@ -734,9 +752,12 @@ def knife_alert_text(week, close, dd, loc):
         f"ALERT: KNIFE — неделя до {week:%d %b %Y}, закрытие ${close:,.0f}, "
         f"падение {dd_txt} от максимума за год, закрытие в нижней трети "
         f"диапазона (loc {loc:.2f}).\n"
-        "Сейчас нож, не покупать. Неделя закрылась в нижней трети своего "
-        "диапазона. По истории 2014–2026 покупка в такую неделю "
-        "проигрывала в 83% случаев: новый минимум за 4 недели (79 из 95). "
+        "Сейчас нож, не покупать одной суммой. Неделя закрылась в нижней "
+        "трети своего диапазона. По истории после такой недели новый "
+        "минимум в ближайшие 4 недели был в 87% случаев на Binance "
+        "(76 из 87) и 84% на Bitstamp (94 из 112). Если минимум уже "
+        "напечатался в первую неделю, ещё один ниже — примерно в "
+        "53–61% случаев, не 87%. "
         "Цена через месяц при этом чаще выше — сигнал значит «жди нового "
         "минимума», а не «будет падать дальше». Это про докупки на "
         "падении, обычный план не трогаем."
@@ -764,11 +785,12 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
         "Интерес вернулся, можно покупать. Неделя закрылась сильно "
         "(верхняя треть диапазона), и биткоин дешёвый по "
         f"{zone['zone_n']} проверкам из 4: {names}. "
-        "По истории 2014–2026 в 13 из 17 таких случаев цена не падала "
-        "ниже минимума этой недели в следующие 4 недели и заканчивала "
-        "месяц выше (76,5%). Но это всего 17 случаев за 12 лет, "
-        "5 эпизодов, только 1 после 2023 года, а за 3 дня — только "
-        "52,9% — это проверка правила в деле, а не доказанный сигнал."
+        "По истории в таких случаях цена не падала ниже минимума этой "
+        "недели в следующие 4 недели и заканчивала месяц выше: 72,7% "
+        "на Binance (8 из 11) и 60,9% на Bitstamp (14 из 23); исходный "
+        "подсчёт давал 76,5% (13 из 17). Случаев мало, вход медианно "
+        "на 10,4% выше минимума — это проверка правила в деле, а не "
+        "доказанный сигнал."
     )
     if prem_mean is None:
         text += "\nСпрос: данные о дневной премии недоступны."
@@ -801,13 +823,14 @@ def capitulation_alert_text(cap):
         "отрицательным: шорты платили лонгам, толпа стояла в шортах. "
         "Теперь он перешёл в плюс. По истории Binance 2020–2026 после "
         "такого перехода (3 и больше отрицательных периодов по 8 часов) "
-        "цена через месяц была выше в 70,6% случаев (109 случаев), "
-        "медиана +4,4%. Но в 96% случаев сначала был новый минимум, "
-        "типичная просадка по пути −6,8%. Это значит «дно близко, следи "
+        "цена через месяц была выше в 72,5% случаев (79 из 109), "
+        "медиана +4,5%. Но в 97% случаев сначала был новый минимум, "
+        "типичная просадка по пути −4,3%. Это значит «дно близко, следи "
         "за возвратом интереса», а не «покупай сейчас»: нож по-прежнему "
         "главный, покупка — когда сработает «интерес вернулся». "
         "Живой чек — почасовой вариант на Hyperliquid (24+ часа в "
-        "минусе); само правило тестировалось на 8-часовом фандинге "
+        "минусе), он сам не тестировался; правило тестировалось на "
+        "8-часовом фандинге "
         "Binance, и с 2023 года эффект слабее."
     )
 
@@ -1113,7 +1136,7 @@ def main():
         vals = ", ".join(f"{p:+.3f}%" for p in state["last_premiums"])
         alert = (
             f"ALERT: PREMIUM — Coinbase premium в плюсе {streak} часа подряд "
-            f"({vals}) — капитал США заходит в BTC. "
+            f"({vals}) — в США платят дороже, чем на Binance. "
             f"Coinbase ${cb:,.0f} vs Binance ${bn:,.0f} "
             f"(премия {premium:+.3f}%)."
             f"{knife_context}\n"
