@@ -513,10 +513,10 @@ def main():
                                q3_text or "no Q3 changes in this run's filings file"))
         if top5 is not None:
             top_name = (top_fund.get("fund") or top_fund.get("holder") or "")
-            l3_parts.append("Top-5 funds Q2 %.1f%% (%s %.1f%%)."
+            l3_parts.append("Top-5 funds %.1f%% (%s %.1f%%)."
                             % (top5, top_name.split(",")[0], top_fund["pct_out"]))
         else:
-            l3_parts.append("Q2 top-5 not in this run's filings file.")
+            l3_parts.append("Top-5 funds not in this run's filings file.")
         l3_parts.append("Q3 is a position at %s, not a trade."
                         % q_end.strftime("%b %d"))
         lines = [l1, l2]
