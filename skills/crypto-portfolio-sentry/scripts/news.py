@@ -54,13 +54,25 @@ PROTOCOL_QUERIES = {
     # Reserve Protocol, not Lybra: the owner's eUSD is Reserve
     # Electronic Dollar (Lybra eUSD is a different token, balance 0).
     "Reserve": "Reserve Protocol OR eUSD stablecoin",
+    # Added Dec 7, 2026 audit: these held protocols had NO news
+    # feed at all — only the original six were scanned.
+    "Hyperliquid": "Hyperliquid HLP OR Hyperliquid vault",
+    "Solend": "Solend OR Save finance Solana lending",
+    "Storm": "Storm Trade TON OR Storm vault SLP",
+    "DeDust": "DeDust DEX TON",
+    "Veranta": "Veranta OR Avantis junior tranche jUSDC",
+    "AsterDEX": "AsterDEX OR Aster DEX",
+    "Lighter": "Lighter DEX perps",
+    "Fragmetric": "Fragmetric fragSOL",
 }
 GENERAL_FEEDS = [
     ("CoinTelegraph", "https://cointelegraph.com/rss"),
     ("Protos", "https://protos.com/feed/"),
 ]
 PROTOCOL_WORDS = ["maple", "syrup", "fluid", "fusdt", "morpho", "ethena",
-                  "susde", "lido", "steth", "reserve", "eusd"]
+                  "susde", "lido", "steth", "reserve", "eusd",
+                  "hyperliquid", "solend", "dedust", "veranta",
+                  "asterdex", "fragmetric", "fragsol"]
 INCIDENT_WORDS = ["hack", "exploit", "default", "depeg", "bad debt",
                   "pause", "paused", "freeze", "frozen", "investigat",
                   "withdraw", "liquidat", "insolven", "breach", "attack",
@@ -78,6 +90,16 @@ PROTOCOL_HACK_WORDS = {
     "Ethena": {"ethena", "susde", "usde"},
     "Lido": {"lido", "steth", "wsteth"},
     "Reserve": {"reserve", "eusd"},
+    # Distinctive names only: "storm"/"lighter"/"save"/"aster"
+    # alone are generic words and would false-positive the
+    # general feeds; the hacks feed names protocols, so the
+    # distinctive forms below are safe there.
+    "Hyperliquid": {"hyperliquid", "hlp"},
+    "Solend": {"solend"},
+    "DeDust": {"dedust"},
+    "Veranta": {"veranta", "avantis"},
+    "AsterDEX": {"asterdex"},
+    "Fragmetric": {"fragmetric", "fragsol"},
 }
 
 

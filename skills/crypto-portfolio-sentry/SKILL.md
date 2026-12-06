@@ -29,7 +29,24 @@ Two layers, both daily:
 | Lido stETH | stETH tracks ETH 1:1 | stETH/ETH ratio < 0.98 |
 | Reserve eUSD (Electronic Dollar) | eUSD tracks $1 | Depeg |
 | Hyperliquid HLP vault | Vault equity only rises when market-making and liquidations are profitable | Equity down >2% in a day (vault took losses) |
+| Solend (Save) cUSDC | cToken exchange rate only rises; reserves liquid | Rate drop, bad debt, withdrawal freeze |
+| Storm SLP (USDT/TON) | Vault rate only rises net of trader P&L | Rate drop, vault pause |
+| DeDust / Coffee LP (TON) | Pool fees accrue, LP redeemable | Pool drain, depeg of a pool leg |
+| Fragmetric fragSOL | Redemption rate (SOL/fragSOL) only rises | Rate drop, exit-queue freeze |
+| Veranta jUSDC (junior tranche) | Junior tranche absorbs losses first, yield compensates | Tranche writedown, withdrawal freeze — contract unresolved, DeBank only |
+| AsterDEX / Lighter perps | Margin + liquidation price as shown in-app | Liquidation — in-app only, no keyless read |
+| cbBTC (Arbitrum/Base) | Wrapped BTC tracks BTC 1:1, Coinbase custody | cbBTC/BTC depeg, custody freeze |
 | USDC / USDT | Pegged to $1 | Outside $0.98–$1.02 |
+
+Position status (Dec 6, 2026 — dated, re-verify live before quoting):
+Fluid fUSDT EXITED Dec 6 (USDT back in B3); Maple B3 EXITED Dec 5
+(USDC settled in B3); Maple L3 syrupUSDC is STILL HELD on Ethereum,
+NOT in any withdrawal queue — a Dec 6 request was sent from the
+wrong (Base) wallet and queued nothing. Never report L3 Maple
+queued/settled until USDC lands on L3 Ethereum and the amount is
+verified live. Beefy / Seamless / Velodrome are historical only:
+no registry contracts and no news feed cover them (only SEAM dust
+is named) — a live balance there is a manual check, not a row.
 
 Collateral behind the loans (BTC, ETH, XRP for Maple) matters only
 through the story: a price crash is not a break by itself —
@@ -60,7 +77,8 @@ use it; it once printed $0.00001 and faked a depeg). eUSD's contract
 on Base is `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`, 18 decimals,
 and the unified lister reads its balance via eth_call on Base (see
 "Unified listing") and prices it via CoinGecko `electronic-usd`
-(Merkl $0.9984 as fallback).
+(the Dec 4 Merkl $0.9984 print is a dated reference only —
+never a price fallback; no live price = UNPRICED, Dec 6 rule).
 
 Morpho vault share price, keyless GraphQL (retires 2027-01-31;
 replacement: `GET https://api.morpho.org/v0/vaults-v1/{chain_id}:{address}/state`):
@@ -220,7 +238,12 @@ python3 scripts/positions.py --evm <addr> [--evm ...] \
 Addresses come from the command line only and are never hardcoded.
 No balances or USD values are ever written into this skill.
 `--label` gives each wallet a short display name (L1, L3, B1, B3,
-B5, T1, SOL.L1, SOL.2) — the cron body carries the labels.
+B5, T1, SOL.L1, SOL.2, plus the sixth EVM wallet found Dec 6, 2026
+holding cbBTC on Arbitrum) — the cron body carries the addresses
+and labels; neither is hardcoded in this skill. A wallet missing
+from the cron's `--evm` list is invisible to the lister no matter
+what the registry covers — when a new wallet appears, the cron
+body, not just this skill, must be updated.
 
 ### Total invested — one uniform rule
 
@@ -279,8 +302,8 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 
 | Position | Method | Result (Dec 4, 2026) |
 |---|---|---|
-| Maple syrupUSDC (L3, B3) | tx-sum: net USDC to SyrupRouter `0x134ccaaa4f1e4552ec8aecb9e4a2360ddcf8df76` | L3 $9,005.84 (1 dep, 2026-01-03); B3 $8,223.10 (2 dep, 2025-11-01 + 2026-01-03) |
-| Fluid fUSDT (B3) | tx-sum: net USDT to FluidLiquidityProxy `0x52aa899454998be5b000ad077a46bbe360f4e497` | $14,633.00 net (15,633 dep 2026-06-25 − 1,000 redeemed 2026-08-19) |
+| Maple syrupUSDC (L3 still held, not queued; B3 exited Dec 5, 2026) | tx-sum: net USDC to SyrupRouter `0x134ccaaa4f1e4552ec8aecb9e4a2360ddcf8df76` | L3 $9,005.84 (1 dep, 2026-01-03); B3 $8,223.10 (2 dep, 2025-11-01 + 2026-01-03) |
+| Fluid fUSDT (B3, exited Dec 6, 2026 — method kept for re-entry) | tx-sum: net USDT to FluidLiquidityProxy `0x52aa899454998be5b000ad077a46bbe360f4e497` | $14,633.00 net (15,633 dep 2026-06-25 − 1,000 redeemed 2026-08-19) |
 | sUSDe (L3) | tx-sum: net USDe to StakedUSDe `0x9d39A5DE30e57443BfF2A8307A4256c8797A3497` | $2,886.63 USDe staked 2026-01-04 (2,376.84 sUSDe minted) |
 | stETH (L3) | tx-sum: net mints from 0x0 + DefiLlama historical ETH price at first mint (noon UTC) | 1.3871 ETH ≈ $6,150.14 (minted 2025-09-11, ETH $4,433.65) |
 | Morpho exmUSDC (L3, Base) | n/d — Base deposit history unfetchable keyless | Base Blockscout Cloudflare-blocked; Base publicnode needs an archive token |
@@ -296,6 +319,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Storm USDT-SLP (T1) | tx-sum: net USDT flow to/from the Storm USDT vault (TonAPI) | $9,671.87 net (11,630.48 dep − 1,958.61 wd, first 2025-02-03) |
 | Storm TON-SLP (T1) | n/d — TonAPI history returns only 3 transfers netting to 0; mints not visible | check in the Storm app |
 | DeDust LP / Coffee LP (T1) | n/d — LP deposit amounts need pool tx parsing | check in the DeDust / Coffee app |
+| cbBTC (Arbitrum, sixth EVM wallet) | n/d in lister — cost basis is 1inch trade history (Blockscout tokentx per chain), not a deposit | balance priced live via registry (added Dec 7, 2026) |
 | Wallet USDC/USDT/eUSD | wallet balance (cash) | current balance |
 | Wallet tokens (MORPHO, PAXG, OP, LINEA, STRK, POL, JUP, ETH, SOL, TON, cbETH, MAX) | n/d — no deposit tx; cost basis needs trade history | cbETH/MAX arrived as transfers from his own wallets (no purchase price) |
 | Merkl rewards | $0.00 (rewards — nothing deposited) | — |
@@ -472,7 +496,8 @@ reverted to the old figure.
 **Name wallet + chain on every zero (Dec 6, 2026):** never report
 "USDC zero" / "wallet empty" without the wallet label AND chain in
 the same sentence. Dec 6 the user heard "USDC zero" ~five times
-(L3 Ethereum, Maple withdrawal still queued) while his app showed
+(L3 Ethereum, Maple syrupUSDC still held there — NOT queued;
+the Dec 6 request went from the wrong Base wallet) while his app showed
 B3 USDC $8,643.49 — unnamed zeros read as missing money and cost a
 correction round. Same for any balance quoted to disambiguate two
 wallets holding the same token.
@@ -507,24 +532,30 @@ anything.
 **Maple correction (Dec 4):** the earlier "Maple shrank ~15%"
 claim was a units error — it compared the Sheet's USD value
 against the live syrupUSDC token count. In USD terms both Maple
-positions GREW: L3 $9,005.84 deposited → $9,359.75 now; B3
-$8,223.10 → $8,596.08. No withdrawals from Maple on either
-wallet (verified via Blockscout tokentx).
+positions GREW: L3 $9,005.84 deposited → $9,359.75 then; B3
+$8,223.10 → $8,596.08 then. SUPERSEDED Dec 5–6, 2026: B3 exited
+Maple (USDC settled Dec 5); L3 syrupUSDC is still held on
+Ethereum and NOT in a withdrawal queue (Dec 6 request sent from
+the wrong Base wallet queued nothing).
 
 ### Exact API calls per chain (all keyless, stdlib only)
 
 **EVM — registry + discovery.** Publicnode RPCs
 (`ethereum.publicnode.com`, `base.publicnode.com`,
-`optimism.publicnode.com` — eth_call balanceOf WORKS from this VM,
-verified Dec 4; the earlier "public RPCs time out" finding was
-method/endpoint-specific, not absolute). `eth_call` balanceOf over
-the verified contract registry in the script (USDC/USDT/WETH/stETH/
-sUSDe/syrupUSDC/fUSDT/MORPHO/cbETH on Ethereum; USDC/eUSD/sUSDe/
-syrupUSDC/MORPHO/cbETH on Base; OP on Optimism) plus native
+`optimism.publicnode.com`, `arbitrum-one.publicnode.com` —
+eth_call balanceOf WORKS from this VM with an explicit
+User-Agent, intermittently; see RPC User-Agent rule). `eth_call`
+balanceOf over the verified contract registry in the script
+(USDC/USDT/WETH/stETH/sUSDe/syrupUSDC/fUSDT/MORPHO/cbETH on
+Ethereum; USDC/eUSD/sUSDe/syrupUSDC/MORPHO/cbETH/cbBTC on Base;
+OP on Optimism; cbBTC/USDC/USDT/WETH/WBTC/ARB on Arbitrum —
+added Dec 7, 2026, contracts verified live that day; before
+that the Arbitrum cbBTC wallet was invisible to the lister even
+though Morpho/Merkl already scanned chain 42161) plus native
 `eth_getBalance` per chain (kept only if > $1). Verified contract
 addresses, Dec 4: eUSD Base
-`0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4` (18 dec, Merkl price
-$0.9984); fUSDT Ethereum
+`0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4` (18 dec; Dec 4 Merkl
+print $0.9984 is dated reference only, never a fallback); fUSDT Ethereum
 `0x5c20b550819128074fd538edf79791733ccedd18` (6 dec — resolved from
 the wallet's own Blockscout token transfers, Dec 4).
 **Rabby** `GET https://api.rabby.io/v1/user/token_list?id=<wallet>&is_all=true`
@@ -616,11 +647,12 @@ a rate — unknown prints n/d with the source:
 - HLP: `vaultDetails` apr (fraction → %; verified 12.28–12.30% Dec 4).
 - Maple syrupUSDC, sUSDe, Fluid fUSDT, stETH, Save USDC: DefiLlama
   yields `https://yields.llama.fi/pools`, largest-TVL pool per
-  (project, symbol) — maple USDC 5.30%, ethena-usde SUSDE 5.09%,
-  fluid-lending USDT 4.84%, lido STETH 4.39%, save USDC 4.48%
-  (Dec 4).
-- Storm SLP: the Storm vaults API `apr.year` (USDT-SLP 3.89%,
-  TON-SLP 8.76%, Dec 4).
+  (project, symbol), fetched live each run. Dec 4, 2026 snapshots
+  (maple USDC 5.30%, ethena-usde SUSDE 5.09%, fluid-lending USDT
+  4.84%, lido STETH 4.39%, save USDC 4.48%) are provenance only —
+  STALE, never quote as current (the >7-day rule).
+- Storm SLP: the Storm vaults API `apr.year`, live each run
+  (Dec 4 snapshots USDT-SLP 3.89%, TON-SLP 8.76% — stale).
 - Morpho vault APY: n/d (GraphQL `netApy` returns 0, REST has no
   APY field — verified Dec 4).
 - Wallet USDC/USDT, perps, LP tokens, dust: n/d.
@@ -802,11 +834,13 @@ USDC vault (`0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e`, Base) —
 deposit $10,000.00, 2025-10-24 (tx `0xdd8516c9…`, 9,601.44 shares);
 Mar 22 the vault's USR/USDC market died (Gauntlet removed it Mar 31);
 compensation $5,110.46 USDC claimed via Merkl (`resolv-compensation`,
-fully claimed, re-verified live Dec 5, 2026); position still open and
-STUCK (paper $10,224, withdrawable 0). Cash basis if the stuck
-position returns $0: −$4,889.54; user basis on the $10,600 snapshot
-value: −$5,489.54. No Exits-tab row until it exits — the missing leg
-is the exit itself.
+fully claimed, re-verified live Dec 5, 2026); on-chain the vault is
+still STUCK (paper ~$10,224, withdrawable 0). Cash basis if it
+returns $0: −$4,889.54. The owner marked it REALIZED Dec 5, 2026
+for the Sheet/article (exit = Merkl recovery, after investigating
+WHY it is stuck — "stuck irreversibly = loss"); any future vault
+recovery is then new income, never a silent un-write-off. Do not
+count the stuck paper value in a live portfolio total.
 
 ### Trade history (1inch)
 
@@ -885,6 +919,17 @@ News RSS + Protos feeds above catch that class of story.
    - Ethena: `Ethena OR sUSDe`
    - Lido: `Lido stETH OR Lido Finance`
    - Reserve: `Reserve Protocol OR eUSD stablecoin`
+   - Hyperliquid: `Hyperliquid HLP OR Hyperliquid vault`
+   - Solend: `Solend OR Save finance Solana lending`
+   - Storm: `Storm Trade TON OR Storm vault SLP`
+   - DeDust: `DeDust DEX TON`
+   - Veranta: `Veranta OR Avantis junior tranche jUSDC`
+   - AsterDEX: `AsterDEX OR Aster DEX`
+   - Lighter: `Lighter DEX perps`
+   - Fragmetric: `Fragmetric fragSOL`
+   (Dec 7, 2026 audit: the last eight held protocols previously
+   had no news feed at all. Beefy/Seamless/Velodrome remain
+   uncovered — historical only.)
    Note: Google News RSS rate-limits bursts (429 on one feed during
    testing) — the script tolerates single-feed failures.
 2. **CoinTelegraph RSS**: `https://cointelegraph.com/rss`
@@ -893,7 +938,9 @@ News RSS + Protos feeds above catch that class of story.
    are quiet.
 4. **DeFiLlama hacks feed**: `https://api.llama.fi/hacks` — every
    recorded DeFi hack, matched by whole word against Maple / Fluid /
-   Morpho / Ethena / Lido / Reserve (see `scripts/news.py`). Hack-only:
+   Morpho / Ethena / Lido / Reserve / Hyperliquid / Solend / DeDust /
+   Veranta / AsterDEX / Fragmetric (see `scripts/news.py`; generic
+   words storm/lighter/save/aster are deliberately not aliases). Hack-only:
    it never catches defaults, self-lending, depegs or withdrawal
    freezes. No per-hack URL in the feed, items link to
    https://defillama.com/hacks.
@@ -1019,20 +1066,26 @@ Run these only on the stated trigger, not daily:
    the token's pool. What: confirm the pool EXISTS and has real TVL
    before trusting its price — a thin pool's quote is not a market
    price (DefiAlerts observed a 76%-impact tier pricing wstETH at
-   $39 instead of $2,362). Why manual: on-chain pool reads need a
-   working RPC; public RPCs time out from this VM (tested Dec 4).
-2. **Maple withdrawal queue.** Trigger: watch.py prints max
+   $39 instead of $2,362). Why manual: pool reads need web3/viem +
+   a depth gate; publicnode eth_call itself works intermittently
+   with an explicit User-Agent (Dec 6 rule) — a 403 is a UA/filter
+   issue first, not proof the RPC is down.
+2. **Maple withdrawal queue.** Note: L3 syrupUSDC was still held,
+   NOT queued, as of Dec 6, 2026 — check the queue only after a
+   withdrawal request from L3 Ethereum itself. Trigger: watch.py prints max
    utilization >0.95 for 3+ days, or news mentions redemption
    delays. Where: Maple app / Dune syrupUSDC queue dashboard. What:
    queue length in hours/days; median was 45h on Oct 31, max 30
    days is not guaranteed.
 3. **Aave / Uniswap v3 positions** (if the owner ever holds them).
    Trigger: a new position appears. Where: DeBank profile per
-   wallet. Why manual: needs RPC contract reads; no keyless script.
+   wallet. Why manual: needs NPM/position-manager decoding; no
+   keyless script (plain eth_call via publicnode does work).
 4. **eUSD peg.** Trigger: any Reserve news, or monthly. Where:
    Reserve app / CoinGecko `electronic-usd`; the contract is Base
-   `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4`, Merkl price $0.9984
-   (Dec 4) as fallback — and the unified lister reads the balance
+   `0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4` (Dec 4 Merkl print
+   $0.9984 is dated reference only, never a fallback) — and the
+   unified lister reads the balance
    via eth_call. (Not Lybra: Lybra eUSD is a different token.)
    The news scan remains the primary cover for a peg break.
 
@@ -1064,4 +1117,11 @@ Run these only on the stated trigger, not daily:
   breaks without moving a price yet.
 - Lister gaps (positions, pools, yield, risks): see "Unified
   listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT,
-  Polygon staking, DeDust/Coffee LP price, Morpho APY.
+  Polygon staking/USDR, DeDust/Coffee LP invested (priced via
+  TonAPI), Morpho APY, Beefy/Seamless/Velodrome (historical,
+  uncovered).
+- The positions Sheet and the DeFi article are write-ups built
+  FROM this skill's output, never inputs to it: no Sheet ID or
+  article path lives in this skill, invested amounts never come
+  from a Sheet snapshot, and aggregates are recomputed from the
+  final rows at delivery (Accounting rules).

@@ -26,7 +26,11 @@ committed with balances:
 How each chain is listed (all keyless, stdlib only):
 
 EVM — two layers. (1) eth_call balanceOf over a registry of verified
-contracts (publicnode RPCs: ethereum/base/optimism). (2) Rabby token
+contracts (publicnode RPCs: ethereum/base/optimism/arbitrum — the
+Arbitrum registry was added Dec 7, 2026 after a sixth EVM wallet
+holding cbBTC on Arbitrum was found invisible to the lister; its
+address/label come from the cron/CLI, never hardcoded here).
+(2) Rabby token
 list (api.rabby.io/v1/user/token_list) as discovery for anything the
 registry misses — best effort: Rabby rate-limits this VM often, so a
 failure is non-fatal and the registry still covers the majors. On top:
@@ -152,6 +156,13 @@ EVM_RPC = {
     "ethereum": "https://ethereum.publicnode.com",
     "base": "https://base.publicnode.com",
     "optimism": "https://optimism.publicnode.com",
+    # Arbitrum added Dec 7, 2026: a sixth EVM wallet holds cbBTC
+    # there and was invisible (Morpho/Merkl already scanned 42161,
+    # the balance registry did not). Native asset is ETH, so the
+    # native-balance pricing below stays correct. Polygon is NOT
+    # added: its native asset is POL, not ETH, and the native row
+    # would misprice — Polygon stays manual (see GAPS).
+    "arbitrum": "https://arbitrum-one.publicnode.com",
 }
 EVM_TOKENS = {
     "ethereum": [
@@ -180,6 +191,17 @@ EVM_TOKENS = {
     ],
     "optimism": [
         ("OP", "0x4200000000000000000000000000000000000042", 18, "optimism"),
+    ],
+    # Arbitrum contracts verified live Dec 7, 2026 via publicnode
+    # eth_call (symbol/decimals/balanceOf): cbBTC is the same
+    # CREATE2 address as on Base, 8 decimals.
+    "arbitrum": [
+        ("cbBTC", "0xCbB7C0000aB88B473b1f5aFd9ef808440eed33bf", 8, "coinbase-wrapped-btc"),
+        ("USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, "usd-coin"),
+        ("USDT", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", 6, "tether"),
+        ("WETH", "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", 18, "ethereum"),
+        ("WBTC", "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f", 8, "wrapped-bitcoin"),
+        ("ARB", "0x912CE59144191C1204E64559FE8253a0e49E6548", 18, "arbitrum"),
     ],
 }
 # NO static price fallbacks (Dec 6, 2026 audit): an undated static
@@ -210,9 +232,12 @@ EVM_PROTOCOL = {
     "cbETH": ("Coinbase", "cbETH"),
     "eUSD": ("Reserve", "eUSD"),
     "MORPHO": ("Morpho", "token"),
+    "cbBTC": ("Coinbase", "cbBTC"),
+    "WBTC": ("BitGo", "WBTC"),
 }
 # native chain symbols for eth_getBalance pricing
-NATIVE_CG = {"ethereum": "ethereum", "base": "ethereum", "optimism": "ethereum"}
+NATIVE_CG = {"ethereum": "ethereum", "base": "ethereum", "optimism": "ethereum",
+             "arbitrum": "ethereum"}
 
 # --- deposit / invested derivation (see "Total invested" above) ---
 SYRUP_ROUTER = "0x134ccaaa4f1e4552ec8aecb9e4a2360ddcf8df76"  # Maple SyrupRouter (verified Dec 4)
@@ -281,7 +306,8 @@ COINGECKO_URL = (
     "?ids=usd-coin,tether,ethereum,lido-staked-ether,ethena-staked-usde,"
     "syrupusdc,morpho,coinbase-wrapped-staked-eth,optimism,hyperliquid,"
     "the-open-network,solana,electronic-usd,coinbase-wrapped-btc,linea,"
-    "starknet,pax-gold,matic-network&vs_currencies=usd"
+    "starknet,pax-gold,matic-network,wrapped-bitcoin,arbitrum"
+    "&vs_currencies=usd"
     "&include_last_updated_at=true"
 )
 DEFILLAMA_COINS = "https://coins.llama.fi/prices/current/"
@@ -316,6 +342,8 @@ GAPS = [
     "TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3 transfers netting to 0 — mints not visible; check in the Storm app)",
     "Solend exchange rates — LIVE from api.solend.fi cTokenExchangeRate per reserve pubkey (Dec 6, 2026 main market: USDC 1.319353, SOL 1.197442, USDS 1.152481); API down or rate implausible -> row UNPRICED, never the retired July 1.302 / par 1.0 floors; cSOL shares are lamports (÷1e9, not 1e6)",
     "Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.",
+    "Beefy / Seamless / Velodrome — historical only, NOT covered: no registry contracts, no news feed (only SEAM dust is named); a live balance there is manual until contracts are verified",
+    "Polygon — no balance registry (native POL would misprice as ETH); Morpho/Merkl scan chain 137, POL staking + USDR manual",
     "DeBank is EVM-only (never for SOL/TON); Jupiter price API empty from this VM",
     "1inch API is key-gated + HTML-blocked from this VM; trade history via Blockscout tokentx per chain",
 ]
@@ -1303,7 +1331,10 @@ class Lister:
                 # ERC-4626 exit gate (Dec 5, 2026) — see _max_withdraw_zero.
                 if vault_addr and self._max_withdraw_zero(chain, vault_addr, wallet):
                     ctx["max_withdraw_zero"] = True
-                self.add(wallet, chain, "Morpho", "vault", "exmUSDC",
+                # Asset name from the vault itself — hardcoding
+                # "exmUSDC" mislabels any other Morpho vault.
+                asset = (v.get("vault") or {}).get("symbol") or "exmUSDC"
+                self.add(wallet, chain, "Morpho", "vault", asset,
                          shares / 1e18, usd, None, ctx=ctx)
             for m in u.get("marketPositions") or []:
                 hf = m.get("healthFactor")

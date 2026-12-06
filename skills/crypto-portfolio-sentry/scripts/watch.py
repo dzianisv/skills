@@ -145,11 +145,19 @@ def load_state(path):
             s = json.load(f)
     except (FileNotFoundError, ValueError):
         s = {}
+    if not isinstance(s, dict):
+        s = {}
     s.setdefault("prices", {})
     s.setdefault("morpho_share_price", None)
     s.setdefault("morpho_max_utilization", None)
     s.setdefault("hlp_baseline", {})
     s.setdefault("alerted", {})
+    # A foreign/corrupt state file (e.g. another monitor's state,
+    # where "alerted" is a bool) must not crash the alerter —
+    # reset wrong-typed fields to their defaults (Dec 7, 2026).
+    for k in ("prices", "hlp_baseline", "alerted"):
+        if not isinstance(s[k], dict):
+            s[k] = {}
     return s
 
 
