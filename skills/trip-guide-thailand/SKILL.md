@@ -247,6 +247,14 @@ walk distance to the beach by coordinates before recommending.
 6. Own a wrong route or price in one line, adopt the user's verified
    figure, and fix the plan. Do not defend the earlier version.
 
+7. Flight booking: compare fare family/rules, not price and bags alone;
+   at the same price buy the better fare family. After any site error
+   or retry at payment, STOP and check My trips / card approvals for
+   an existing booking or hold before submitting payment again — a
+   second approval reads as a duplicate charge. State browser/price
+   source only from evidence in this session, never deny a page you
+   opened earlier.
+
 ## Done when
 
 The plan names bases in geographic order, shows travel time and price

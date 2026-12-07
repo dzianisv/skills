@@ -260,6 +260,18 @@ All Lynch/DCF numbers come from exactly two APIs, through the scripts in `script
 4. **Pure calculators, no network:** `lynch_numbers.py`, `dcf_model.py`, and the arithmetic in `implied_lynch.py`. If a calculator's output and the API pull disagree, the API pull wins and the report is corrected before delivery.
 5. **NOT APIs — web pulls, never cited as API data:** TipRanks (weighted analyst target, ≥4★ only), BUSTUDY (QQQ Nasdaq-100 forward PEG), Polymarket (earnings-bet odds + volume), SEC PTR / OGE 278-T / 13F filings, options chains (see `whale-options-flow`), TradingView / Benzinga / Bloomberg (news). Zacks is not a source: it has no free API.
 
+## Root-cause gate: report/card manifest (Dec 7, 2026, Den: "Fix the fundamental root cause")
+
+The AVGO one-pager failure was not a layout bug. The card was a static, hardcoded page; the repair brief fixed presentation and spike labelling while freshness, sourcing/basis, Weinstein evidence, smart-money synthesis, and a single verdict stayed open, and the delivery still claimed "gaps closed". The fix is a machine-checkable contract behind every report/card, not another prose reminder.
+
+Before any report, one-pager, repair, or "gaps closed" claim ships, write a manifest JSON for the ticker/report and run:
+
+`python3 scripts/validate_report_manifest.py <manifest.json> --run-date YYYY-MM-DD --latest-close-date YYYY-MM-DD`
+
+The manifest must carry: price value/as-of/session status/source; Lynch forward EPS with GAAP/non-GAAP basis, growth source, fair/exit/PEG, usable-or-spike status; options status with chain as-of/expiry/levels/chance or one n/d with reason + available-at; Weinstein stage with 30-week MA, slope window, RS benchmark/period, support derivation, volume/base/breadth evidence, and chart series including the 30-week MA; one parent synthesis with holder and non-holder actions and no conflicting verdicts; smart-money text summary plus coverage dates/gaps; every headline figure in `figures[]` with label/value/source/as-of/basis; presentation checks for mobile labels, two-line TLDR, and one consistent flag-bar scale.
+
+If the validator fails, delivery is blocked. Fix the data or mark the exact gap n/d in the manifest and the report; never narrow the repair to layout/labelling and call the gaps closed. A static card with hardcoded numbers is allowed only when its manifest passes for the delivery date; otherwise it must be rebuilt from fresh run records or labelled stale with the stale fields named.
+
 ## IMPORTANT — PRE-DELIVERY CHECKLIST (Dec 3, 2026, Den: run this every time this skill is used)
 
 Run this checklist before any report, card, or chat answer carrying numbers from this skill ships. Tick every box. Any unchecked item blocks delivery until it is fixed or marked n/d in the run notes — a failed check is never shipped silently.
@@ -278,3 +290,6 @@ Run this checklist before any report, card, or chat answer carrying numbers from
 - [ ] 390px mobile capture checked before saying done. A failed or missing subagent block caps the row at HOLD/WAIT and is named in the run notes — a BUY never rests on a missing signal.
 - [ ] The finished card is delivered in the same reply as its build completion — card marker, chart file link, run-record links. Never a "building" status as the last word once the build has returned.
 - [ ] The price labelled "close" is the 16:00 ET close of a completed session; an intraday snapshot is labelled intraday with its time.
+- [ ] Manifest gate passed: `validate_report_manifest.py` PASS for the delivery date and latest completed close. No PASS, no delivery and no "gaps closed" claim.
+- [ ] One synthesis only: holder action and non-holder action are stated; Lynch/Weinstein/options conflicts are resolved by the parent, not printed as competing verdicts.
+- [ ] Every headline figure has source + as-of + basis in the manifest; unresolved additive/double-count figures are removed or explicitly marked unresolved, never summed into a headline.
