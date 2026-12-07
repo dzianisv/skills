@@ -62,8 +62,11 @@ GATING: none (Dec 7, 2026 user decision). The live hourly signal
 (premium 3h streak OR volume 2x) fires regardless of knife state —
 daily warning run or weekly knife episode. Rationale (user): the knife
 is only determined at the Friday close, so suppressing the hourly
-signal inside it hides everything that happens during the week (missed
-case: Dec 6, 2026 12:00 UTC, 2.79x taker-buy volume spike, no alert).
+signal inside it hides everything that happens during the week (near-threshold example, corrected Dec 7, 2026 audit: Dec 6, 2026
+12:00 UTC taker-buy 3,094.7 BTC vs previous-24h mean 1,606.9 BTC =
+1.93x, below the >2x rule, so no alert was due even without
+suppression; suppression was never user-approved and hourly
+information must not be hidden intraweek).
 The knife state governs buy language only, not information flow: an
 hourly alert inside a knife carries the context line "Нож по закрытию
 пятницы всё ещё активен, это информация, не подтверждение разворота"
