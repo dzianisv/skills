@@ -177,6 +177,18 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     else:
         stage = "transition"
 
+    # Plain action for reports. Knife state is the current gate, separate
+    # from the alert verdict: an already-alerted knife episode can print
+    # QUIET while knife=True, and the report must still say do not buy.
+    if knife_buy:
+        action = "knife-buy-tranche"
+    elif knife:
+        action = "do-not-buy-knife"
+    elif stage == "stage-2":
+        action = "weinstein-buy-allowed"
+    else:
+        action = "do-not-buy-wait-stage-2"
+
     tstate = state.get(ticker, {})
     # Knife episode tracking: one KNIFE alert per episode. The episode
     # starts the first week the gate turns true and ends when it turns
@@ -206,7 +218,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
             f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
             f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
             f"knife={knife} knife_dd={knife_dd} knife_ma={knife_ma} "
-            f"reclaim={reclaim} {verdict}")
+            f"reclaim={reclaim} action={action} {verdict}")
     if provisional:
         print(line + " PROVISIONAL (latest Friday price not published yet)")
         return "QUIET"
