@@ -846,12 +846,58 @@ count the stuck paper value in a live portfolio total.
 
 The owner's BTC/ETH buys go through his own wallets via 1inch, and
 1inch transaction history is the source for verifying his trades.
-The 1inch API (`api.1inch.dev`) is key-gated AND returns
-HTML/Cloudflare from this VM — it cannot be the source here. Use
-**Blockscout `tokentx` per chain** (keyless, verified Dec 4):
+The public developer API (`api.1inch.dev`) is key-gated: orderbook
+by maker returns 401 without a key. Use **Blockscout `tokentx`
+per chain** for fills (keyless, verified Dec 4):
 `https://<chain>.blockscout.com/api?module=account&action=tokentx&address=<wallet>&page=1&offset=100`
 — it also resolves unknown receipt-token contracts (fUSDT was found
 this way). 1inch tokens list works but has no fUSDT.
+
+**Open limit orders, address-only (verified Dec 7, 2026):** the
+1inch web app's own proxy works without a wallet signature or API
+key, but only from inside the page context. Load
+`https://1inch.com/trade?mode=limit` in a browser, then in page
+context: `GET https://proxy-app.1inch.com/v2.0/auth/token`, then
+`GET https://proxy-app.1inch.com/v2.0/orderbook/v4.1/<chainId>/address/<wallet>?page=1&limit=100`
+with `Authorization: Bearer <access_token>`. This returned the
+live open order (items, remainingMakerAmount, makerBalance,
+makerRate/takerRate, expiry in makerTraits). Notes: v4.0 returns
+401, v4.1 is the app's current endpoint; the same token used from
+curl outside the browser returned 401 (token is bound to the
+browser context), and in-page calls intermittently 401 — retry in
+a fresh page. A fake injected `window.ethereum` provider
+(eth_accounts/eth_chainId, signing rejected) was not needed and
+the app never called it in the test; address-only proxy reads are
+the route. Balances via
+`/v2.0/balance/v1.2/<chainId>/balances/<wallet>` also returned 200
+in-page. Never sign or send anything for a read.
+
+### Service-access lifehacks (verified)
+
+- **Storm: perp margin is not SLP.** A wallet transfer into Storm
+  with no SLP jetton back can be margin for an open perp position,
+  not a lost/stuck stake. Check Storm's public API for open
+  positions by wallet before booking it as SLP or a loss: position
+  size, entry, margin and index price are readable keyless;
+  `pnl`/`funding` fields may be stale zeros, so compute price PnL
+  from size × (index − entry) and label funding excluded.
+- **AsterDEX privacy blocker is exact, not "in-app only" vague:**
+  public Aster RPC `aster_getBalance`, `aster_openOrders` and
+  `aster_spotOpenOrders` return only `accountPrivacy: "enabled"`
+  for a privacy-enabled account. Balance/positions are not
+  readable keyless; any figure is a dated manual read, never live.
+- **RPC 403 is usually the User-Agent, and RPCs flap.** Public EVM
+  RPCs behind Cloudflare block Python's default `Python-urllib/*`
+  UA (403 / connection closed, intermittent). Always send a custom
+  UA; rotate endpoints with backoff; a live read is correct only
+  at its timestamp — date it, and re-read before quoting.
+- **Receipt/LST tokens price at redemption NAV, never 1×
+  underlying and never par.** ERC-4626: `convertToAssets`;
+  fragSOL: fund redemption rate; Storm SLP: vault rate. Token
+  units are not underlying units. Rate unreadable → UNPRICED row.
+- **Name wallet + chain on every balance and every zero.** A zero
+  on one wallet/chain says nothing about the same asset elsewhere;
+  report "USDC 0 on <wallet> / <chain>", never a bare zero.
 
 ### Known gaps of the lister (do not paper over)
 
