@@ -188,6 +188,7 @@ The point is to catch a sell signal early, the way smart money exiting shows up 
 - If a stock falls, research WHY it fell before calling anything: earnings, guidance, a deal, a downgrade, a customer loss, a filing, sector news. Never report a fall with no reason, and never call SELL on the fall alone.
 - If the fall already happened and earnings still hold, say HOLD, don't add. Name the bounce level where selling would make sense instead.
 - Always state when the signal fired: filing date, earnings date, or exit date, so the user can see whether it is early or already too late.
+- **Exit-candidates table (Dec 7, 2026, Den):** a "Positions for exit" table lists ONLY exit candidates — HOLD / WAIT names are removed, never mixed in. Every row carries a "Bounce triggers — why it can increase" column: what could change the stock's condition (next earnings date, guidance raise, margin/occupancy/sales recovery, dividend held, dated catalyst). Total row = loss locked in if all listed sold.
 
 ## Strong buy: always with sizing
 
