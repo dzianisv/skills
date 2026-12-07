@@ -113,26 +113,29 @@ notify_cmd is any command that sends a message when called as
 With no chat_id or no notify_cmd, an alert prints TELEGRAM PENDING
 and nothing is sent.
 
-FUNDING CHART ATTACHMENT (Dec 6, 2026, user request): the capitulation
-alert — the only report that mentions funding — also posts the funding
-chart image (scripts/funding_chart.py, 30-day window so the negative
-run and the cross are readable on a phone) to BOTH channels. Telegram:
-the full text alert sends first, unchanged, then the chart follows as
-a photo with a short caption via photo_cmd from the state file
+CHART ATTACHMENTS (funding Dec 6, 2026; volume Dec 7, 2026, user
+requests): the capitulation alert posts the funding chart image
+(scripts/funding_chart.py, 30-day window) and the buy-volume alert
+posts the hourly volume chart (scripts/volume_chart.py, 72 completed
+hours, alert hour highlighted, 2x previous-24h-mean threshold, price
+overlay), each to BOTH channels. Telegram: the full text alert sends
+first, unchanged, then the chart follows as a photo with a short
+caption via photo_cmd from the state file
 (<cmd> <chat_id> <photo_path> <caption>; the connector's send_photo.py).
 Chat: the script prints a CHART-ATTACH line with the image markdown for
 the hourly job to include in its report. Failure isolation is absolute:
 chart generation or photo send failing never blocks, delays or replaces
-the text alert — it only adds a CHART FAILED line to the run log. No
-chart on silent runs; knife/daily/interest/premium/volume alerts do not
-mention funding and keep their format.
+the text alert — it only adds a CHART FAILED / CHART PENDING line to
+the run log. No chart on silent runs, premium-only alerts, or
+knife/daily/interest alerts.
 
 Usage:
-    python3 watch.py [--state PATH] [--test-notify] [--test-funding-chart]
+    python3 watch.py [--state PATH] [--test-notify]
+                     [--test-funding-chart] [--test-volume-chart]
 
---test-funding-chart generates the 30-day chart and sends it through
-photo_cmd with a test caption, exercising the exact delivery path a
-capitulation alert uses. It touches no alert state.
+--test-funding-chart / --test-volume-chart generate the chart and send
+it through photo_cmd with a test caption, exercising the exact
+delivery path the alert uses. They touch no alert state.
 
 Prints status lines, and ALERT lines when a signal fires.
 State defaults to ~/.cache/alert-crypto-uptrend/state.json.
@@ -194,6 +197,12 @@ FUNDING_CROSS_MAX_AGE_H = 48  # never alert on a stale cross
 FUNDING_CHART_DAYS = 30
 FUNDING_CHART_PATH = os.path.expanduser(
     "~/workspace/your_files/btc-funding-chart-30d.png")
+# Volume chart attached to buy-volume alerts (Dec 7, 2026). 72 completed
+# hours: three days of hourly bars stay readable on a phone and the
+# alert hour's 24h baseline window is visible.
+VOLUME_CHART_HOURS = 72
+VOLUME_CHART_PATH = os.path.expanduser(
+    "~/workspace/your_files/btc-volume-chart.png")
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-crypto-uptrend/state.json")
 ALERT_STREAK = 3
 VOLUME_MULTIPLE = 2.0
@@ -341,8 +350,8 @@ def notify(state, text):
     return f"SENT: {r.stdout.strip()}"
 
 
-def send_funding_chart(state, caption):
-    """Generate the funding chart and send it as a Telegram photo.
+def _send_chart(state, caption, chart_script_name, chart_args, chart_path):
+    """Generate a chart and send it as a Telegram photo.
 
     Returns (status_line, chart_path_or_None). NEVER raises: chart
     failure must not block, delay or replace the text alert, which is
@@ -353,17 +362,15 @@ def send_funding_chart(state, caption):
     full alert text already went out as its own message.
     """
     chart_script = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "funding_chart.py")
+        os.path.dirname(os.path.abspath(__file__)), chart_script_name)
     try:
         r = subprocess.run(
-            [sys.executable, chart_script,
-             "--days", str(FUNDING_CHART_DAYS),
-             "--out", FUNDING_CHART_PATH],
+            [sys.executable, chart_script] + chart_args,
             capture_output=True, text=True, timeout=120,
         )
     except Exception as e:
         return f"CHART FAILED: chart generation error: {e}", None
-    if r.returncode != 0 or not os.path.exists(FUNDING_CHART_PATH):
+    if r.returncode != 0 or not os.path.exists(chart_path):
         detail = (r.stderr.strip() or r.stdout.strip()
                   or f"exit {r.returncode}, no file written")
         return f"CHART FAILED: chart generation: {detail}", None
@@ -372,22 +379,37 @@ def send_funding_chart(state, caption):
     cmd = state.get("photo_cmd")
     if not chat_id:
         return (f"CHART PENDING: no chat_id in state file "
-                f"(chart written: {summary})"), FUNDING_CHART_PATH
+                f"(chart written: {summary})"), chart_path
     if not cmd:
         return (f"CHART PENDING: no photo_cmd in state file "
-                f"(chart written: {summary})"), FUNDING_CHART_PATH
+                f"(chart written: {summary})"), chart_path
     try:
         r = subprocess.run(
-            list(cmd) + [str(chat_id), FUNDING_CHART_PATH, caption],
+            list(cmd) + [str(chat_id), chart_path, caption],
             capture_output=True, text=True, timeout=90,
         )
     except Exception as e:
-        return f"CHART FAILED: photo send error: {e}", FUNDING_CHART_PATH
+        return f"CHART FAILED: photo send error: {e}", chart_path
     if r.returncode != 0:
         detail = r.stderr.strip() or r.stdout.strip()
-        return f"CHART FAILED: photo send: {detail}", FUNDING_CHART_PATH
-    return f"CHART SENT: {r.stdout.strip()} ({summary})", FUNDING_CHART_PATH
+        return f"CHART FAILED: photo send: {detail}", chart_path
+    return f"CHART SENT: {r.stdout.strip()} ({summary})", chart_path
 
+
+def send_funding_chart(state, caption):
+    return _send_chart(
+        state, caption, "funding_chart.py",
+        ["--days", str(FUNDING_CHART_DAYS), "--out", FUNDING_CHART_PATH],
+        FUNDING_CHART_PATH)
+
+
+def send_volume_chart(state, caption, alert_open_ms=None):
+    chart_args = ["--hours", str(VOLUME_CHART_HOURS),
+                  "--out", VOLUME_CHART_PATH]
+    if alert_open_ms is not None:
+        chart_args += ["--alert-open-ms", str(int(alert_open_ms))]
+    return _send_chart(
+        state, caption, "volume_chart.py", chart_args, VOLUME_CHART_PATH)
 
 def prob_for_streak(streak):
     """(pct, hits, n, row_hours) for the largest table row <= streak with a
@@ -988,6 +1010,10 @@ def main():
                     help="generate the funding chart and send it through "
                          "photo_cmd with a test caption (delivery-path "
                          "test; touches no alert state)")
+    ap.add_argument("--test-volume-chart", action="store_true",
+                    help="generate the hourly volume chart and send it "
+                         "through photo_cmd with a test caption "
+                         "(delivery-path test; touches no alert state)")
     args = ap.parse_args()
 
     if args.test_funding_chart:
@@ -1001,6 +1027,20 @@ def main():
             rel = os.path.relpath(
                 chart_path, os.path.expanduser("~/workspace"))
             print(f"CHART-ATTACH: ![BTC funding, {FUNDING_CHART_DAYS}d]"
+                  f"(sandbox://workspace/{rel})")
+        return 0 if status.startswith("CHART SENT") else 1
+
+    if args.test_volume_chart:
+        state = load_state(args.state)
+        status, chart_path = send_volume_chart(
+            state,
+            "Тест: график почасового объёма покупок будет "
+            "прикрепляться к алертам об объёме")
+        print(status)
+        if chart_path:
+            rel = os.path.relpath(
+                chart_path, os.path.expanduser("~/workspace"))
+            print(f"CHART-ATTACH: ![BTC volume, {VOLUME_CHART_HOURS}h]"
                   f"(sandbox://workspace/{rel})")
         return 0 if status.startswith("CHART SENT") else 1
 
@@ -1375,6 +1415,24 @@ def main():
         )
         print(alert)
         print(notify(state, alert))
+        # Volume chart follows the text alert on both channels
+        # (Dec 7, 2026). Text first, always: chart failure never
+        # blocks it. Alert hour pinned by open time so an hour
+        # boundary during generation cannot shift the highlight.
+        caption = (
+            f"Объём покупок BTC: {detail}. График почасового объёма "
+            f"за {VOLUME_CHART_HOURS} часа (Binance taker-buy): "
+            "красный столбец — час алерта, пунктир — порог 2× "
+            "среднего за предыдущие 24 часа."
+        )
+        status, chart_path = send_volume_chart(
+            state, caption, alert_open_ms=klines[-2][0])
+        print(status)
+        if chart_path:
+            rel = os.path.relpath(
+                chart_path, os.path.expanduser("~/workspace"))
+            print(f"CHART-ATTACH: ![BTC volume, {VOLUME_CHART_HOURS}h]"
+                  f"(sandbox://workspace/{rel})")
     elif fired:
         print(f"VOLUME OK (still elevated, already alerted): {detail}.")
     else:
