@@ -1,15 +1,19 @@
 ---
 name: alert-stocks-uptrend
-description: Alert when VOO or QQQ enters a falling knife (first dip tranche due) or when the knife ends and interest returns (knife-buy rule: VIX fade + close in the top third of the week's range + dollar below its 10-week average), or when the 30-week MA is reclaimed outside a knife — and notify the cash-deployment tranche at each dip level. Use when asked to "warn me when VOO is a falling knife", "tell me when the dip is safe to buy", "alert me when VOO turns up", or "watch VOO/QQQ for the buy signal". Not a Lynch verdict (indexes are out of Lynch scope) and not a buy order — it flags the states and the tranches; tranches, not a lump sum.
+description: Alert when VOO or QQQ enters a falling knife (first dip tranche due) or when the knife ends and interest returns (knife-buy rule: VIX fade + close in the top third of the week's range + dollar below its 10-week average), or when the 30-week MA is reclaimed outside a knife — and notify the cash-deployment tranche at each dip level. Also knife-checks the broad ETFs VXUS, VTV, SCHD (state change only, no tranche). Use when asked to "warn me when VOO is a falling knife", "tell me when the dip is safe to buy", "alert me when VOO turns up", or "watch VOO/QQQ for the buy signal". Not a Lynch verdict (indexes are out of Lynch scope) and not a buy order — it flags the states and the tranches; tranches, not a lump sum.
 ---
 
 # Alert Stocks Uptrend
 
-<role>Uptrend watch for VOO (S&P 500) and QQQ (Nasdaq-100).</role>
+<role>Uptrend watch for VOO (S&P 500) and QQQ (Nasdaq-100), plus a knife-only check on the broad ETFs VXUS, VTV, SCHD.</role>
 
 <goal>Alert in chat when a ticker ENTERS a falling knife (level-1 tranche due), at each further dip level (−15/−20/−25/−35/−50%, next reserve tranche due), when the knife ends and interest returns (knife-buy — remainder due), or when it reclaims the 30-week MA outside a knife. Silent every other day.</goal>
 
-The daily job (voo-qqq-uptrend-buy-alert) also runs the dip check after this one — see stocks-dip-alert. One job, one alert; the separate dip job was removed Dec 5, 2026.
+The daily job is named after this skill: `alert-stocks-uptrend` (renamed Dec 7, 2026 from voo-qqq-uptrend-buy-alert). It also runs the dip check after this one — see stocks-dip-alert. One job, one alert; the separate dip job was removed Dec 5, 2026.
+
+## Broad-ETF knife check: VXUS, VTV, SCHD (Dec 7, 2026)
+
+Consolidated here Dec 7, 2026: VXUS was in nobody's scope — not a weekly-report row, not in the daily alert — so its falling knife was never warned. The same daily run knife-checks VXUS, VTV, SCHD with the same gate (drawdown ≤ −10% from the 52-week high, or weekly close below a falling 30-week MA) via `check_uptrend.py --tickers VXUS VTV SCHD` with its own state file. Notify ONLY on a state change: newly entering KNIFE, exiting KNIFE, or crossing −10% / −15% drawdown, in plain words ("falling knife, don't buy" / "knife over") with close, drawdown %, close vs 30-week MA and MA slope. No reserve tranche is due on these three — the cash-deployment reserve is VOO/QQQ only — and the regular recurring buys are a separate plan this check does not stop. The weekly stocks report carries the summary block; this skill owns the daily warning.
 
 Short published backtest (numbers, charts, data sources, where every threshold comes from): `workspace/goals/smart-money-lynch-watchlist/files/knife-buy-backtest.md`.
 
