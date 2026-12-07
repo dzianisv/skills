@@ -284,7 +284,10 @@ posture. Approximations are labelled plainly ("≈", "net flow").
   understated.
 - **Perps:** invested = current `marginUsed`, labelled "(current
   margin)" — margin committed, not historical principal.
-- **Merkl rewards:** $0.00 — rewards, nothing was deposited.
+- **Merkl rewards:** $0.00 invested — rewards, nothing was
+  deposited. That is the denominator, never the income: claimed and
+  claimable rewards are yield of the pool that earned them and must
+  appear in that pool's row/APY (see "Incentives and headline APY").
 - **USD at deposit-date price** only where it is cheap to get
   (DefiLlama historical prices, keyless, at the first-deposit
   date — used for stETH/ETH and fragSOL/SOL); otherwise token
@@ -653,8 +656,11 @@ a rate — unknown prints n/d with the source:
   STALE, never quote as current (the >7-day rule).
 - Storm SLP: the Storm vaults API `apr.year`, live each run
   (Dec 4 snapshots USDT-SLP 3.89%, TON-SLP 8.76% — stale).
-- Morpho vault APY: n/d (GraphQL `netApy` returns 0, REST has no
-  APY field — verified Dec 4).
+- Morpho vault APY: n/d from GraphQL/REST alone (GraphQL `netApy`
+  returns 0, REST has no APY field — verified Dec 4). A UI headline
+  APY is never quoted unsplit: it is base lending rate + incentives
+  (see "Incentives and headline APY" below), and realized APY comes
+  from share-price change + incentives actually received.
 - Wallet USDC/USDT, perps, LP tokens, dust: n/d.
 
 ### Risk column — real risks only, no noise
@@ -782,6 +788,100 @@ binding on every write-up built from this skill's output:
   (depeg / collateral / strip / denominator) before the figure
   is quoted anywhere.
 
+## Incentives and headline APY (Dec 7, 2026 Morpho miss)
+
+The Dec 7 audit found the mirror image of the Dec 6 error class:
+yield that existed but never reached the row. Morpho pools showed
+headline rates of 5–10% at entry, realized share-price yield came
+out far lower, and the first explanation was abstract ("rates
+float") because incentives had not been booked per pool at all —
+then a reward-token count was read as a USD amount. Rules:
+
+- **Headline APY is always split: base rate + incentives.** A UI
+  rate is never quoted as one number. Print base lending/staking
+  rate, incentive rate, and the incentive token/campaign end date
+  separately. If the split cannot be sourced, the headline is n/d,
+  not a yield claim. Excess over T-bills that is incentives is
+  token/campaign risk, not pool earnings.
+- **Incentives belong to the pool row that earned them.** Every
+  position row (Sheet, article, report) carries its incentives:
+  claimed, claimable/unclaimed, and pending, each labelled.
+  Realized APY per pool = (share-price/NAV gain + incentives
+  received) over time-weighted capital. A rewards total floating
+  in a NOTES line while pool APYs exclude it understates every
+  pool — the Dec 7 miss. Compensation for a loss is the one
+  exception: it stays linked to the loss (below), never blended
+  into pool yield.
+- **Token units are not USD.** A reward balance/count is tokens
+  until multiplied by a dated price. Never carry a token count
+  into a USD total, an APY, or a sentence with a `$`. State units
+  on every reward figure: raw units → token amount (÷10^decimals)
+  → USD at a named price/date. Same class as receipt-token units
+  ≠ underlying units.
+- **Price rewards at claim date for yield; price move after claim
+  is Price PnL.** Yield leg = token amount × price on the claim
+  (or accrual, if unclaimed and marked) date. Holding the reward
+  token afterwards is a separate price exposure. Pricing old
+  claims at today's price rewrites history in both directions.
+- **Floating rate: average over the holding period, per pool.**
+  "The rate floats" is not an explanation. For each pool print:
+  rate at entry, time-weighted average rate while held (from rate
+  history, not endpoints), realized share-price APY, and the gap
+  attribution (rate decay, idle/unallocated capital at 0%,
+  utilization, performance/management fees, incentive share).
+  A chart of rate-over-time per pool with the average marked is
+  the deliverable when the owner asks why realized ≠ headline.
+- **Entry/exit dates + APY on every position.** No row ships
+  without deposit date, withdraw/exit date (or "open, as of
+  <date>"), holding days, and annualized APY — or n/d with the
+  missing input named. APY denominator is time-weighted capital
+  (partial deposits/withdrawals weighted by days), never just the
+  first deposit. APR ≠ APY: state which, and convert before
+  comparing with T-bills.
+- **Check ALL reward sources before any total.** Merkl campaigns
+  (per campaign/reason, claimed vs claimable vs pending),
+  protocol-native incentives/points, vault-curator rewards,
+  unclaimed balances in the protocol UI/API, expired/vesting
+  rewards, and airdrops attributable to the position. One source
+  returning zero does not close the search. List sources checked
+  with the total.
+- **A disputed total is rechecked, never defended.** When the
+  owner says a figure looks too small/large ("there was clearly
+  more"), treat it as a finding: re-pull every reward source,
+  re-price at claim dates, and report what changed. Do not
+  re-assert the old total with more words.
+- **Same-class gaps to sweep every audit:** performance/management
+  fees and gas/swap costs netted or not (state basis); idle cash
+  drag inside a vault (allocated vs unallocated share); LP fees
+  vs impermanent loss kept as separate legs; perp funding paid/
+  received as its own leg, not buried in price PnL; rebasing
+  tokens (balance grows) vs share-price tokens (rate grows) —
+  counting both double-counts yield; points with no market price
+  carried at $0 with a note, never at an invented price; reward
+  tokens still locked/vesting marked illiquid, not live value.
+
+### Pre-delivery checklist (positions, APY, totals)
+
+Run before any Sheet/article/report delivery; every box or an
+explicit n/d with reason:
+
+- [ ] Every row: wallet + chain, entry date, exit date or open-as-of,
+      holding days, annualized APY (APR/APY labelled).
+- [ ] Headline rates split base + incentives, with campaign end dates.
+- [ ] Incentives per pool: claimed / claimable / pending, in token
+      units AND USD at claim-date prices; included in pool APY.
+- [ ] All reward sources checked (Merkl campaigns, protocol-native,
+      unclaimed, vesting/expired, airdrops) — sources listed.
+- [ ] No token count anywhere carrying a `$`; decimals applied.
+- [ ] Floating-rate pools: entry rate, holding-period average,
+      realized APY, gap attributed (decay / idle / fees / incentives).
+- [ ] Yield vs Price split on every row; reward-token price move
+      after claim is Price, not Yield.
+- [ ] Fees/gas basis stated; idle-capital share checked for vaults.
+- [ ] Aggregates recomputed from final rows; totals = sum of rows,
+      incentives included exactly once (not in row + NOTES).
+- [ ] Owner-disputed figures rechecked from source, not defended.
+
 ## Loss + compensation reconciliation
 
 When a position is hit by a depeg, bad debt or exploit, the loss and
@@ -824,9 +924,11 @@ the reference (full evidence: "Resolv USR loss (open)" in
   of any P&L report lists claimed amounts per campaign/reason, with
   the Resolv compensation ($5,110.46 USDC, L3 Base, fully claimed)
   linked to the exmUSDC Resolv loss — not lumped into generic
-  "rewards". Claimed totals go in a NOTES line, not rows (claimed
-  tokens already sit in the wallet balances — see the Merkl bullet
-  above). Claimable is `amount − claimed` per token per chain,
+  "rewards". Claimed incentives are booked on the earning pool's
+  row/APY (Dec 7 rule above); a NOTES line may summarize them but
+  must not be their only home, and the same dollars are never
+  counted in both row and total (claimed tokens already sit in the
+  wallet balances). Claimable is `amount − claimed` per token per chain,
   compared in raw integer units; `pending` is not claimable.
 
 **Worked example (Resolv USR, Mar 22, 2026):** L3's ExtraFi XLend
