@@ -95,8 +95,10 @@ Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, or `QUIET`, with clo
 ## Books for the ETF buy/wait decision (Dec 8, 2026)
 
 Three frameworks, three questions — never mix them into one verdict:
-1. **Trend — Weinstein, *Secrets for Profiting in Bull and Bear Markets*** (already the rule): Stage 2 buy, transition/Stage 4 wait. Meb Faber, *The Ivy Portfolio* (10-month MA) is the same trend question monthly; Antonacci, *Dual Momentum Investing* adds relative momentum (which index is strongest).
-2. **Valuation — Shiller, *Irrational Exuberance***: CAPE = price / 10-year average real earnings. CAPE says expected 10-year return, never timing. Dec 2026 CAPE 38.3, 97.8th percentile since 1881 — expensive, weak long-horizon return base rate.
-3. **Allocation — Bernstein, *The Four Pillars of Investing*; Bogle, *The Little Book of Common Sense Investing***: fixed allocation + rebalancing beats timing for money that must be invested; timing rules only size tranches.
+1. **Trend — Weinstein, *Secrets for Profiting in Bull and Bear Markets*** (already the rule): Stage 2 buy, transition/Stage 4 wait.
+2. **Trend cross-check — Meb Faber, *The Ivy Portfolio***: month-end Adj Close vs 10-month SMA, completed months only (Yahoo). Above = in, below = out; a mid-month dip below the SMA is not a Faber signal. Compute it — never name the book without its signal and spread %.
+3. **Relative momentum — Antonacci, *Dual Momentum Investing***: 12-month Adj Close return, VOO vs VXUS, winner must also beat BIL (absolute momentum). Compute both returns; the GEM pick can disagree with Weinstein — say so explicitly, it does not override the Weinstein rule unless the user changes the rule.
+4. **Valuation — Shiller, *Irrational Exuberance***: CAPE = price / 10-year average real earnings. CAPE says expected 10-year return, never timing. Dec 2026 CAPE 38.3, 97.8th percentile since 1881 (Shiller dataset via shillerdata.com, provisional, retrieved Dec 4, 2026) — expensive, weak long-horizon return base rate. Re-pull and date it; never carry a stale CAPE forward.
+5. **Allocation — Bernstein, *The Four Pillars of Investing*; Bogle, *The Little Book of Common Sense Investing***: fixed allocation + rebalancing beats timing for money that must be invested; timing rules only size tranches.
 
-Lynch does not apply to ETFs (Dec 7, 2026). A buy/wait answer names each framework's call separately: trend (Weinstein stage), valuation (CAPE + percentile, dated), allocation (recurring continues regardless).
+Lynch does not apply to ETFs (Dec 7, 2026). A buy/wait answer names each framework's call separately with its computed numbers: Weinstein stage, Faber in/out + spread, Antonacci 12-month returns + pick, CAPE + percentile dated, allocation (recurring continues regardless). Frameworks disagreeing is the answer, not a problem to hide.
