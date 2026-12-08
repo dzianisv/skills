@@ -185,7 +185,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     elif knife:
         action = "do-not-buy-knife"
     elif stage == "stage-2":
-        action = "weinstein-buy-allowed"
+        action = "stage-2"
     else:
         action = "do-not-buy-wait-stage-2"
 
