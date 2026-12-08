@@ -113,7 +113,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     w = weekly(daily)
     # Only completed weeks: a week labelled by a Friday counts once that
     # Friday is past. (Run on Friday itself still sees the prior week.)
-    today = datetime.date.today()
+    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5))).date()  # US Eastern date: Bangkok Saturday is still US Friday
     w = w[w.index.date < today]
     if len(w) < 55:  # 52w high + 30w MA + 12w volume average + 1 prior week
         raise RuntimeError(f"not enough weekly bars for {ticker}: {len(w)}")
@@ -143,7 +143,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
 
     # VIX fade, first-completion only (round 12): VIX > 30 last week and
     # falling this week; a run of falling weeks counts once.
-    vix = vix_w.reindex(w.index, method="ffill")
+    vix = vix_w.reindex(w.index, method="ffill", limit=1)
     vix_raw = ((vix.shift(1) > 30) & (vix < vix.shift(1))).fillna(False)
     vix_fade_s = vix_raw & (~vix_raw.shift(1).fillna(False).astype(bool))
     vix_fade = bool(vix_fade_s.iloc[-1])
@@ -181,13 +181,11 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     # from the alert verdict: an already-alerted knife episode can print
     # QUIET while knife=True, and the report must still say do not buy.
     if knife_buy:
-        action = "knife-buy-tranche"
+        action = "knife-buy"
     elif knife:
-        action = "do-not-buy-knife"
-    elif stage == "stage-2":
-        action = "stage-2"
+        action = "knife"
     else:
-        action = "do-not-buy-wait-stage-2"
+        action = stage  # stage-2 / transition / stage-4: state only, no buy call
 
     tstate = state.get(ticker, {})
     # Knife episode tracking: one KNIFE alert per episode. The episode
@@ -200,7 +198,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     # Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes ($672.16)
     # while Dec 4 Close was NaN. A holiday Friday has no row at all, so
     # this only triggers on a missing price, not on a holiday.
-    provisional = bool(pd.isna(daily["Close"].iloc[-1]))
+    provisional = bool(pd.isna(daily["Close"].iloc[-1]) and daily.index[-1].weekday() == 4)
     is_new_knife = knife and tstate.get("knife_start_week") is None
     # A reclaim inside a knife is a fade (round 7: O1 26.7% gated vs
     # 50.4% ungated) — it is not a signal and is not recorded. Outside
@@ -213,7 +211,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
         verdict = "KNIFE"
     elif reclaim and not knife and prev_signal_week != week:
         verdict = "SIGNAL"
-    line = (f"{ticker} {week} close={last_close:.2f} ma30={last_ma:.2f} "
+    line = (f"{ticker} {week} close_adj={last_close:.2f} close_raw={float(close_raw.iloc[-1]):.2f} ma30={last_ma:.2f} "
             f"slope10={slope10:+.1%} vol_ratio={vol_ratio:.2f} "
             f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
             f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
