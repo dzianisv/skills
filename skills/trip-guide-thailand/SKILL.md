@@ -155,6 +155,15 @@ Check ferries in all three places. They do not show the same sailings.
 - **Flights**: Google Flights.
 - Verify distance, hours, and price live before asserting any of them.
   Wrong distances were flagged repeatedly on this trip.
+- **Local place search is exhaustive, not two known names (Dec 8, 2026,
+  Den: "Ты привязался по парочке Джимов, их тут намного больше.
+  Посмотри лучше.").** For a gym, cafe, or similar nearby place,
+  enumerate the small options on Google Maps around his actual
+  location first, then verify walking distance by coordinates plus
+  price and hours for each plausible one, and present the full set
+  ranked — never fixate on a couple of known/far/expensive places
+  while nearer ones exist unchecked. State his level/fit constraint
+  (e.g. beginner with experience, not super-beginner) in the ranking.
 
 ## Flights and exit deadline
 
