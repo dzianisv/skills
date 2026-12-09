@@ -2,9 +2,9 @@
 
 This repo copy IS the canonical skill (dzianisv/skills, `skills/analyst-peter-lynch/`). It is self-contained: the framework and per-category checklists live in `references/lynch-framework.md`, the portfolio data routes in `references/portfolio-sources.md`. The slim copy in the workspace custom-skills folder points here and must never contradict this one.
 
-## Den's portfolio (Dec 9, 2026)
+## The user's portfolio
 
-When the question is about Den's own holdings ("my portfolio", "what do I own", "should I trim X", "what if I sell X and buy Y"), read the holdings from his Google Sheet first. Don't ask him for them. The tab layout, read ranges, and sheet rules are in `references/portfolio-sources.md`. The spreadsheet ID lives only in the workspace (non-repo) copy of that file, never in this repo. Equity names come from `Robinhood`, `Chase`, `Brokerages` and the Fidelity IRA/HSA rows. The Fidelity taxable brokerage is one bond/T-bill total line, not a stock list. `Crypto`, `DeFi` and stablecoins are outside the Lynch pass. Classify each equity holding through the procedure below. Take quantity and cost basis for P&L and `implied_lynch.py` from the sheet, and never copy position sizes or cost basis into this skill. Sheet prices are live formulas but can lag, so confirm today's price before a verdict.
+When the question is about the user's own holdings ("my portfolio", "should I trim X", "what if I sell X and buy Y"), read the holdings from the portfolio source configured in the private (non-repo) copy of `references/portfolio-sources.md` before answering, rather than asking the user for them. Run each equity holding through the procedure below, take quantity and cost basis from that source for P&L, confirm today's price before a verdict, and never write a spreadsheet ID, position size, or cost basis into this repo.
 
 ## How verdicts are reached
 
