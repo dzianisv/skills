@@ -1,10 +1,23 @@
 #!/usr/bin/env python3
 """Alert crypto uptrend — three states + the live hourly signal (BTC).
 
-STATE 1 — KNIFE (certified, rounds 11-12, Dec 5, 2026). The knife gate
-(dd <= -10% from the trailing 364-day max of daily closes, OR the close
-below a falling 210-day MA, slope = ma210 now vs 70 days ago < 0) plus a
-close in the bottom third of the range (loc < 0.33):
+AUDIT Dec 9, 2026 (staged rewrite): KNIFE and INTEREST are kept as
+INFORMATION about the candle, not as buy/don't-buy gates. Forward returns
+showed no edge from waiting at a knife or from waiting for interest vs
+buying every value-zone week. The decision layer is the new VALUE BAND
+state (MVRV band at the Friday close). No stock-chart / stage-analysis
+concepts are used: the knife gate is drawdown-only (the former falling
+210-day-MA leg never changed the gate on any day 2014-2026 and is gone).
+
+VALUE BAND (Dec 9, 2026 audit). MVRV (CoinMetrics CapMVRVCur) at the
+Friday close: VALUE < 1.0 (price below the holders' average cost),
+NEUTRAL 1.0-2.0, HOT >= 2.0; DEEP (< 0.8) is printed as a sub-label
+only (2 cycles, too thin to size on). One alert per band change; the
+first run records the band silently.
+
+STATE 1 — KNIFE (information, rounds 11-12; reworded Dec 9, 2026). The
+knife gate (dd <= -10% from the trailing 364-day max of daily closes)
+plus a close in the bottom third of the range (loc < 0.33):
   - Weekly: gate TRUE and the Friday close loc < 0.33. One alert per
     knife episode. New low within 4 weeks: 87.4% (76/87) Binance, 83.9%
     (94/112) Bitstamp (published btc-dip-backtests knife.py;
@@ -215,6 +228,10 @@ ZONE_PUELL = 0.5
 ZONE_SIP = 0.55
 ZONE_REALIZED_MULT = 1.10
 ZONE_STALE_DAYS = 7
+# VALUE BAND (Dec 9, 2026 audit): MVRV at the Friday close.
+BAND_VALUE_MAX = 1.0
+BAND_HOT_MIN = 2.0
+BAND_DEEP_MAX = 0.8
 
 # P(uptrend) by premium-streak length — validated >=N recompute (Dec 5, 2026).
 # >=N counting: every hour where the current premium streak is >= N
@@ -460,9 +477,11 @@ def table_text(streak):
 
 # ---------------------------------------------------------------- knife frame
 # Daily bars from Binance (UTC days); W-FRI weeks built from them. The
-# knife gate is the round-12 daily analogue of the round 6-11 weekly
-# gate: dd <= -10% from the trailing 364-day max of daily closes, OR
-# close below a falling 210-day MA (slope70 < 0). loc = (close-low) /
+# knife gate: dd <= -10% from the trailing 364-day max of daily closes.
+# (The former falling-210d-MA leg was removed Dec 9, 2026: it never
+# changed the gate on any day of Bitstamp 2014-2026 or Binance
+# 2017-2026, and moving-average stage logic is not used for BTC.)
+# loc = (close-low) /
 # (high-low) of the bar (day or week); zero range counts as 0.5.
 
 def fetch_daily_bars():
@@ -488,17 +507,15 @@ def loc_of(close, high, low):
 
 
 def knife_gate_at(closes, i):
-    """(gate, dd, ma210, slope70) at daily-bar index i, or None when there
-    is not enough history (needs 364 days for the trailing max)."""
+    """(gate, dd, None, None) at daily-bar index i, or None when there
+    is not enough history (needs 364 days for the trailing max). The two
+    trailing slots are kept for call-site compatibility."""
     if i < 363:
         return None
     hi = max(closes[i - 363:i + 1])
     dd = closes[i] / hi - 1
-    ma210 = statistics.fmean(closes[i - 209:i + 1])
-    ma210_70 = statistics.fmean(closes[i - 279:i - 69])
-    slope70 = ma210 / ma210_70 - 1
-    gate = (dd <= -0.10) or (closes[i] < ma210 and slope70 < 0)
-    return gate, dd, ma210, slope70
+    gate = dd <= -0.10
+    return gate, dd, None, None
 
 
 def build_weekly(daily):
@@ -906,15 +923,16 @@ def knife_alert_text(week, close, dd, loc):
         f"ALERT: KNIFE — неделя до {week:%d %b %Y}, закрытие ${close:,.0f}, "
         f"падение {dd_txt} от максимума за год, закрытие в нижней трети "
         f"диапазона (loc {loc:.2f}).\n"
-        "Сейчас нож, не покупать одной суммой. Неделя закрылась в нижней "
-        "трети своего диапазона. По истории после такой недели новый "
-        "минимум в ближайшие 4 недели был в 87% случаев на Binance "
-        "(76 из 87) и 84% на Bitstamp (94 из 112). Если минимум уже "
-        "напечатался в первую неделю, ещё один ниже — примерно в "
-        "53–61% случаев, не 87%. "
-        "Цена через месяц при этом чаще выше — сигнал значит «жди нового "
-        "минимума», а не «будет падать дальше». Это про докупки на "
-        "падении, обычный план не трогаем."
+        "Слабая неделя: скорее всего будет ещё один минимум ниже. По истории "
+        "новый минимум за 4 недели был в 87% случаев на Binance (76 из 87) "
+        "и 84% на Bitstamp (94 из 112), но это почти механика: закрытие "
+        "уже у самого минимума недели. Ожидание не давало выгоды: лимит на "
+        "минимуме этой недели (или покупка через 4 недели, если минимум не "
+        "обновился) давал вход медианно всего на 2% дешевле, в среднем — "
+        "без выгоды, а результат через 90 и 180 дней был не лучше покупки "
+        "сразу (Bitstamp 2014–2026, Binance 2017–2026). Сигнал не "
+        "запрещает покупать. Если покупаешь частями, следующую часть "
+        "можно поставить на минимум этой недели."
     )
 
 
@@ -931,14 +949,14 @@ def daily_warning_text(day, close, loc, inside_knife=False):
             "по закрытию пятницы. По истории после таких дней новый "
             "минимум в течение 4 недель — в 91,9% случаев (638 из 694), "
             "но в ноже это почти обычно (база 88,2%). Это информация, "
-            "не новый сигнал: нож уже активен, одной суммой не покупать."
+            "не новый сигнал."
         )
     return head + (
         "Нож формируется. Биткоин падает, день закрылся внизу своего "
         "диапазона. По истории после таких дней новый минимум в течение "
         "4 недель — в 91,9% случаев (638 из 694), но в ноже это почти "
-        "обычно (база 88,2%). Ждём пятницы: если неделя тоже закроется "
-        "внизу — это нож, не покупать."
+        "обычно (база 88,2%). Это информация о свече, не запрет на "
+        "покупку; решение — по полосе стоимости (MVRV)."
     )
 
 
@@ -948,15 +966,15 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
     text = (
         f"ALERT: INTEREST — неделя до {week:%d %b %Y}, закрытие "
         f"${close:,.0f}, верхняя треть диапазона (loc {loc:.2f}).\n"
-        "Интерес вернулся, можно покупать. Неделя закрылась сильно "
-        "(верхняя треть диапазона), и биткоин дешёвый по "
+        "Сильная неделя внутри зоны стоимости: неделя закрылась в "
+        "верхней трети диапазона, и биткоин дешёвый по "
         f"{zone['zone_n']} проверкам из 4: {names}. "
-        "По истории в таких случаях цена не падала ниже минимума этой "
-        "недели в следующие 4 недели и заканчивала месяц выше: 72,7% "
-        "на Binance (8 из 11) и 60,9% на Bitstamp (14 из 23); исходный "
-        "подсчёт давал 76,5% (13 из 17). Случаев мало, вход медианно "
-        "на 10,4% выше минимума — это проверка правила в деле, а не "
-        "доказанный сигнал."
+        "Это не лучше простых покупок каждую неделю в зоне: через 180 и "
+        "365 дней результат почти тот же (Bitstamp 2014–2026: медиана "
+        "+50,6% и +85,5% у сигнала против +48,2% и +88,1% у покупок "
+        "каждую неделю в зоне). Случаев мало (23 на Bitstamp, 11 на "
+        "Binance, из 3–4 медвежьих рынков). Информация, а не отдельный "
+        "сигнал на покупку."
     )
     if prem_mean is None:
         text += "\nСпрос: данные о дневной премии недоступны."
@@ -977,6 +995,51 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
     return text
 
 
+def value_band_of(mvrv):
+    if mvrv is None:
+        return None
+    if mvrv < BAND_VALUE_MAX:
+        return "VALUE"
+    if mvrv >= BAND_HOT_MIN:
+        return "HOT"
+    return "NEUTRAL"
+
+
+BAND_COPY = {
+    "VALUE": (
+        "Биткоин в зоне стоимости: цена ниже средней цены покупки всех "
+        "держателей (MVRV < 1). По истории (Bitstamp 2014–2026, закрытия "
+        "пятницы) покупка в любую такую неделю через 365 дней была в плюсе "
+        "в 99% случаев (86 из 87 недель), медиана +92%; через 180 дней — "
+        "82%, медиана +54%. Но это всего 3 завершённых медвежьих рынка "
+        "(2014–15, 2018–19, 2022–23), а внутри зоны цена может падать ещё "
+        "месяцы. Подход по данным: покупать равными частями каждую неделю, "
+        "пока зона держится, без ожидания нужной свечи."
+    ),
+    "NEUTRAL": (
+        "Биткоин вышел в обычную зону (MVRV 1–2). Здесь у истории нет "
+        "явного перевеса: через 365 дней в плюсе 75% недель на Bitstamp, "
+        "71% на Binance. Обычный план, без усиленных докупок."
+    ),
+    "HOT": (
+        "Биткоин дорогой (MVRV ≥ 2): цена вдвое выше средней цены покупки "
+        "держателей. По истории через 365 дней медиана −3,6% (Bitstamp, "
+        "в плюсе 49% недель) и −18% (Binance, 38%). Новые покупки здесь "
+        "исторически не окупались; это не сигнал продавать, а повод не "
+        "докупать."
+    ),
+}
+
+
+def value_band_alert_text(week, close, mvrv, band, prev_band):
+    deep = " (глубоко: MVRV < 0,8)" if mvrv < BAND_DEEP_MAX else ""
+    return (
+        f"ALERT: VALUE BAND — неделя до {week:%d %b %Y}, закрытие "
+        f"${close:,.0f}, MVRV {mvrv:.2f}{deep}: {prev_band} → {band}.\n"
+        + BAND_COPY[band]
+    )
+
+
 def capitulation_alert_text(cap):
     cross_dt = datetime.datetime.fromtimestamp(
         cap["cross"]["time_ms"] / 1000, datetime.timezone.utc)
@@ -991,9 +1054,9 @@ def capitulation_alert_text(cap):
         "такого перехода (3 и больше отрицательных периодов по 8 часов) "
         "цена через месяц была выше в 72,5% случаев (79 из 109), "
         "медиана +4,5%. Но в 97% случаев сначала был новый минимум, "
-        "типичная просадка по пути −4,3%. Это значит «дно близко, следи "
-        "за возвратом интереса», а не «покупай сейчас»: нож по-прежнему "
-        "главный, покупка — когда сработает «интерес вернулся». "
+        "типичная просадка по пути −4,3%. Это значит «шорты вымыты, "
+        "дно может быть близко», а не «покупай сейчас»; решение о покупке "
+        "— по полосе стоимости (MVRV). "
         "Живой чек — почасовой вариант на Hyperliquid (24+ часа в "
         "минусе): на его истории 19 случаев, цена выше через месяц в 73,7%, но выборка маленькая; правило тестировалось на "
         "8-часовом фандинге "
@@ -1283,6 +1346,33 @@ def main():
                 f"{interest_week['loc']:.2f}, zone {zn})"
             )
 
+    # --- VALUE BAND (Dec 9, 2026 audit): MVRV band at the latest
+    # Friday close. One alert per band change; first run is silent.
+    fire_band = False
+    band_info = None
+    if zone_data is not None:
+        zb = zone_asof(zone_data[0], zone_data[1], interest_week["week"],
+                       interest_week["close"])
+        mv = zb["mvrv"] if zb is not None else None
+        band = value_band_of(mv)
+        if band is None:
+            print("VALUE BAND: not evaluated (MVRV unavailable)")
+        else:
+            prev_band = state.get("value_band")
+            deep = " DEEP" if mv < BAND_DEEP_MAX else ""
+            print(f"VALUE BAND: {band}{deep} (MVRV {mv:.3f} asof "
+                  f"{zb['asof']}, week {interest_week['week']}; "
+                  f"previous {prev_band or 'none'})")
+            if prev_band is None:
+                print("VALUE BAND: first run, band recorded, no alert")
+            elif prev_band != band:
+                fire_band = True
+                band_info = (interest_week["week"], interest_week["close"],
+                             mv, band, prev_band)
+            state["value_band"] = band
+    else:
+        print("VALUE BAND: not evaluated (zone unavailable)")
+
     fire_knife = False
     if episode_active:
         if state.get("knife_episode_start") != ep_week.isoformat():
@@ -1462,6 +1552,11 @@ def main():
         alert = interest_alert_text(
             interest_week["week"], interest_week["close"],
             interest_week["loc"], interest_zone, prem_mean, yesterday)
+        print(alert)
+        print(notify(state, alert))
+        alerted_this_run = True
+    if fire_band:
+        alert = value_band_alert_text(*band_info)
         print(alert)
         print(notify(state, alert))
         alerted_this_run = True
