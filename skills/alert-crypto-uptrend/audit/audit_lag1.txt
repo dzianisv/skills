@@ -1,0 +1,189 @@
+
+######## Bitstamp BTC/USD 2014-09-17..2026-12-09  (zone data lag 1d)
+== KNIFE forward returns from Friday close ==
+  ALL weeks (unconditional base)
+     +30d: n=634 med +1.9% mean +5.6% win 57%
+     +90d: n=625 med +8.7% mean +20.3% win 59%
+     +180d: n=613 med +26.8% mean +49.5% win 64%
+     +365d: n=586 med +68.7% mean +140.0% win 71%
+  gate-on weeks, any loc (drawdown base)
+     +30d: n=458 med +1.9% mean +3.7% win 58%
+     +90d: n=449 med +5.3% mean +16.5% win 56%
+     +180d: n=437 med +23.7% mean +40.5% win 62%
+     +365d: n=410 med +68.7% mean +127.0% win 72%
+  gate-on, loc>=0.33 (non-knife drawdown weeks)
+     +30d: n=299 med +1.9% mean +4.6% win 58%
+     +90d: n=294 med +9.7% mean +18.9% win 59%
+     +180d: n=287 med +31.2% mean +48.2% win 67%
+     +365d: n=270 med +85.7% mean +145.3% win 78%
+  KNIFE first week (run==1)
+     +30d: n=112 med +2.6% mean +4.6% win 62%
+     +90d: n=110 med +2.5% mean +17.1% win 55%
+     +180d: n=107 med +16.8% mean +35.4% win 59%
+     +365d: n=102 med +52.3% mean +107.5% win 66%
+== KNIFE: buy at signal close vs WAIT (limit at week low, fill if new low within 28d, else buy close day 28); value measured at signal+H ==
+  KNIFE first week: n=112 limit filled 94/112; entry advantage of waiting med +1.9% mean -0.3% win 83%; deepest low within 28d vs signal close med -9.1%
+     +30d  buy-now n=112 med +2.6% mean +4.6% win 62% | wait n=112 med +3.4% mean +3.2% win 60%
+     +90d  buy-now n=110 med +2.5% mean +17.1% win 55% | wait n=110 med +3.1% mean +14.3% win 51%
+     +180d  buy-now n=107 med +16.8% mean +35.4% win 59% | wait n=107 med +11.0% mean +33.8% win 58%
+     +365d  buy-now n=102 med +52.3% mean +107.5% win 66% | wait n=102 med +49.6% mean +104.7% win 66%
+  gate non-knife weeks: n=299 limit filled 148/299; entry advantage of waiting med +2.6% mean -1.7% win 59%; deepest low within 28d vs signal close med -7.4%
+     +30d  buy-now n=299 med +1.9% mean +4.6% win 58% | wait n=299 med +0.7% mean +0.9% win 58%
+     +90d  buy-now n=294 med +9.7% mean +18.9% win 59% | wait n=294 med +8.5% mean +13.4% win 59%
+     +180d  buy-now n=287 med +31.2% mean +48.2% win 67% | wait n=287 med +25.8% mean +42.2% win 65%
+     +365d  buy-now n=270 med +85.7% mean +145.3% win 78% | wait n=270 med +77.9% mean +131.9% win 77%
+  ORACLE best close within 28d vs knife close (unattainable bound): med -7.1%
+== New-low-28d is it mechanical? rate by close-to-low distance (all weeks, gate ignored) ==
+   dist 0-2% loc<0.33: new-low 89.6% n=77
+   dist 0-2% loc>=0.33: new-low 64.7% n=17
+   dist 2-4% loc<0.33: new-low 81.7% n=60
+   dist 2-4% loc>=0.33: new-low 63.5% n=74
+   dist 4-7% loc<0.33: new-low 76.7% n=30
+   dist 4-7% loc>=0.33: new-low 61.3% n=111
+   dist 7-12% loc<0.33: new-low 100.0% n=9
+   dist 7-12% loc>=0.33: new-low 44.8% n=116
+   dist 12-900% loc<0.33: new-low 100.0% n=1
+   dist 12-900% loc>=0.33: new-low 33.1% n=139
+   loc<0.33 NO gate (bull-market weak closes): new-low 88.9% n=18
+  loc<0.33 NO gate (bull-market weak closes)
+     +30d: n=18 med -3.4% mean +5.3% win 28%
+     +90d: n=18 med -6.3% mean +17.2% win 44%
+     +180d: n=18 med +5.4% mean +28.9% win 50%
+     +365d: n=18 med +41.0% mean +46.7% win 56%
+== INTEREST RETURNED vs value-zone baselines ==
+  signals: ['2014-10-10', '2014-11-07', '2015-01-23', '2015-02-13', '2015-02-27', '2015-04-03', '2015-05-08', '2015-05-22', '2015-06-12', '2015-07-10', '2015-07-24', '2015-08-28', '2015-09-25', '2018-12-21', '2019-02-08', '2019-02-22', '2019-03-08', '2019-03-29', '2022-06-24', '2022-07-08', '2022-09-09', '2022-10-28', '2022-11-25', '2023-01-06']
+  zone episodes (entries): ['2014-10-03', '2014-10-24', '2014-11-21', '2014-12-12', '2015-08-07', '2018-11-23', '2020-03-13', '2022-06-17', '2022-08-05', '2022-08-26', '2026-12-04']
+  INTEREST signal (first week of run)
+     +30d: n=24 med +1.6% mean +5.4% win 67%
+     +90d: n=24 med +2.2% mean +25.6% win 62%
+     +180d: n=24 med +47.3% mean +55.9% win 75%
+     +365d: n=24 med +85.8% mean +91.2% win 96%
+  EVERY value-zone week (= weekly DCA while zone holds, per-buy)
+     +30d: n=98 med +1.9% mean +4.1% win 61%
+     +90d: n=98 med +5.0% mean +21.7% win 59%
+     +180d: n=98 med +50.5% mean +56.1% win 77%
+     +365d: n=98 med +89.2% mean +100.5% win 95%
+  first week of each zone episode (buy on zone entry)
+     +30d: n=10 med -8.5% mean -5.9% win 30%
+     +90d: n=10 med -12.9% mean -3.6% win 20%
+     +180d: n=10 med -5.6% mean +6.5% win 50%
+     +365d: n=10 med +26.5% mean +121.4% win 70%
+  value-zone weeks that are KNIFE-type (loc<0.33)
+     +30d: n=27 med +0.5% mean -0.9% win 52%
+     +90d: n=27 med -2.4% mean +9.5% win 48%
+     +180d: n=27 med +23.1% mean +40.7% win 59%
+     +365d: n=27 med +68.2% mean +74.9% win 85%
+  O1 metric: INTEREST 14/24=58.3% | every zone week 38/98=38.8% | zone loc>0.67 all weeks 20/33=60.6% | zone loc<0.33 4/27=14.8%
+== Per zone episode: weekly DCA avg cost vs first INTEREST entry vs episode min close ==
+   2014-10-03..2014-10-10 weeks=2 DCA avg 360 | interest entry 361 (2014-10-10) n_sig=1 | min wk close 359 | close 365d after ep end 246
+   2014-10-24..2014-11-07 weeks=3 DCA avg 346 | interest entry 342 (2014-11-07) n_sig=1 | min wk close 338 | close 365d after ep end 384
+   2014-11-21..2014-11-21 weeks=1 DCA avg 351 | interest entry none | min wk close 351 | close 365d after ep end 326
+   2014-12-12..2015-07-24 weeks=33 DCA avg 253 | interest entry 234 (2015-01-23) n_sig=9 | min wk close 208 | close 365d after ep end 656
+   2015-08-07..2015-10-23 weeks=12 DCA avg 247 | interest entry 232 (2015-08-28) n_sig=2 | min wk close 231 | close 365d after ep end 655
+   2018-11-23..2019-03-29 weeks=19 DCA avg 3,738 | interest entry 3,841 (2018-12-21) n_sig=5 | min wk close 3,196 | close 365d after ep end 6,253
+   2020-03-13..2020-03-13 weeks=1 DCA avg 5,623 | interest entry none | min wk close 5,623 | close 365d after ep end 61,165
+   2022-06-17..2022-07-15 weeks=5 DCA avg 20,631 | interest entry 21,215 (2022-06-24) n_sig=2 | min wk close 19,239 | close 365d after ep end 30,301
+   2022-08-05..2022-08-05 weeks=1 DCA avg 23,326 | interest entry none | min wk close 23,326 | close 365d after ep end 29,049
+   2022-08-26..2023-01-13 weeks=21 DCA avg 18,474 | interest entry 21,371 (2022-09-09) n_sig=4 | min wk close 16,508 | close 365d after ep end 42,843
+   2026-12-04..2026-12-04 weeks=1 DCA avg 45,414 | interest entry none | min wk close 45,414 | close 365d after ep end None
+== Forward returns by MVRV band (all weeks with MVRV) ==
+   MVRV 0-0.8: weeks=14 runs=7  +180d n=14 med +48.6% mean +86.3% win 93% | +365d n=14 med +90.6% mean +107.9% win 100%
+   MVRV 0.8-1.0: weeks=76 runs=13  +180d n=76 med +54.3% mean +59.5% win 80% | +365d n=76 med +95.2% mean +110.3% win 100%
+   MVRV 1.0-1.2: weeks=43 runs=16  +180d n=36 med -0.7% mean +5.0% win 50% | +365d n=33 med +35.6% mean +74.9% win 76%
+   MVRV 1.2-1.5: weeks=137 runs=26  +180d n=126 med +22.4% mean +22.0% win 64% | +365d n=110 med +123.6% mean +138.3% win 91%
+   MVRV 1.5-2.0: weeks=184 runs=36  +180d n=177 med +34.3% mean +57.5% win 63% | +365d n=169 med +91.6% mean +208.2% win 64%
+   MVRV 2.0-2.5: weeks=114 runs=29  +180d n=114 med +13.4% mean +46.1% win 58% | +365d n=114 med -9.2% mean +135.5% win 46%
+   MVRV 2.5-99: weeks=70 runs=10  +180d n=70 med +10.1% mean +89.0% win 61% | +365d n=70 med +6.8% mean +54.6% win 54%
+LAST WEEK 2026-12-04 close 45,414 loc 0.19 gate True mvrv 1.0106494025130808 price/realized 0.8662379378174986 zone True
+
+######## Binance BTCUSDT 2017-08-17..2026-12-09  (zone data lag 1d)
+== KNIFE forward returns from Friday close ==
+  ALL weeks (unconditional base)
+     +30d: n=482 med +1.3% mean +4.5% win 53%
+     +90d: n=473 med +4.5% mean +16.7% win 55%
+     +180d: n=461 med +13.6% mean +32.1% win 58%
+     +365d: n=434 med +37.8% mean +72.4% win 63%
+  gate-on weeks, any loc (drawdown base)
+     +30d: n=352 med +1.4% mean +3.0% win 55%
+     +90d: n=343 med +1.8% mean +13.5% win 52%
+     +180d: n=331 med +12.8% mean +30.3% win 56%
+     +365d: n=304 med +43.0% mean +82.5% win 65%
+  gate-on, loc>=0.33 (non-knife drawdown weeks)
+     +30d: n=223 med +0.8% mean +4.4% win 55%
+     +90d: n=218 med +7.0% mean +18.6% win 56%
+     +180d: n=211 med +18.7% mean +38.6% win 61%
+     +365d: n=193 med +49.4% mean +96.0% win 70%
+  KNIFE first week (run==1)
+     +30d: n=87 med +1.9% mean +3.8% win 59%
+     +90d: n=85 med -1.5% mean +9.8% win 49%
+     +180d: n=82 med +5.2% mean +25.2% win 54%
+     +365d: n=77 med +34.1% mean +67.4% win 60%
+== KNIFE: buy at signal close vs WAIT (limit at week low, fill if new low within 28d, else buy close day 28); value measured at signal+H ==
+  KNIFE first week: n=87 limit filled 76/87; entry advantage of waiting med +2.4% mean +0.7% win 87%; deepest low within 28d vs signal close med -9.2%
+     +30d  buy-now n=87 med +1.9% mean +3.8% win 59% | wait n=87 med +3.9% mean +3.7% win 61%
+     +90d  buy-now n=85 med -1.5% mean +9.8% win 49% | wait n=85 med -3.5% mean +8.1% win 46%
+     +180d  buy-now n=82 med +5.2% mean +25.2% win 54% | wait n=82 med +6.0% mean +24.9% win 55%
+     +365d  buy-now n=77 med +34.1% mean +67.4% win 60% | wait n=77 med +37.5% mean +67.1% win 62%
+  gate non-knife weeks: n=223 limit filled 117/223; entry advantage of waiting med +3.2% mean -1.0% win 62%; deepest low within 28d vs signal close med -7.8%
+     +30d  buy-now n=223 med +0.8% mean +4.4% win 55% | wait n=223 med +0.9% mean +1.1% win 62%
+     +90d  buy-now n=218 med +7.0% mean +18.6% win 56% | wait n=218 med +7.2% mean +13.6% win 58%
+     +180d  buy-now n=211 med +18.7% mean +38.6% win 61% | wait n=211 med +11.3% mean +32.7% win 59%
+     +365d  buy-now n=193 med +49.4% mean +96.0% win 70% | wait n=193 med +45.5% mean +85.9% win 68%
+  ORACLE best close within 28d vs knife close (unattainable bound): med -6.8%
+== New-low-28d is it mechanical? rate by close-to-low distance (all weeks, gate ignored) ==
+   dist 0-2% loc<0.33: new-low 89.2% n=65
+   dist 0-2% loc>=0.33: new-low 57.1% n=7
+   dist 2-4% loc<0.33: new-low 86.0% n=50
+   dist 2-4% loc>=0.33: new-low 71.9% n=57
+   dist 4-7% loc<0.33: new-low 77.3% n=22
+   dist 4-7% loc>=0.33: new-low 61.9% n=84
+   dist 7-12% loc<0.33: new-low 88.9% n=9
+   dist 7-12% loc>=0.33: new-low 47.6% n=84
+   dist 12-900% loc<0.33: new-low 100.0% n=1
+   dist 12-900% loc>=0.33: new-low 34.0% n=103
+   loc<0.33 NO gate (bull-market weak closes): new-low 88.9% n=18
+  loc<0.33 NO gate (bull-market weak closes)
+     +30d: n=18 med -3.4% mean +5.1% win 28%
+     +90d: n=18 med +1.9% mean +23.3% win 50%
+     +180d: n=18 med +27.7% mean +38.2% win 56%
+     +365d: n=18 med +55.2% mean +51.3% win 61%
+== INTEREST RETURNED vs value-zone baselines ==
+  signals: ['2018-12-21', '2019-02-08', '2019-02-22', '2019-03-08', '2019-03-29', '2022-06-24', '2022-07-08', '2022-09-09', '2022-10-28', '2022-11-25', '2023-01-06']
+  zone episodes (entries): ['2018-11-23', '2020-03-13', '2022-06-17', '2022-08-05', '2022-08-26', '2026-12-04']
+  INTEREST signal (first week of run)
+     +30d: n=11 med +6.3% mean +7.7% win 73%
+     +90d: n=11 med +44.9% mean +48.7% win 73%
+     +180d: n=11 med +80.0% mean +85.4% win 82%
+     +365d: n=11 med +85.8% mean +94.6% win 100%
+  EVERY value-zone week (= weekly DCA while zone holds, per-buy)
+     +30d: n=47 med +2.2% mean +6.1% win 66%
+     +90d: n=47 med +20.3% mean +34.1% win 68%
+     +180d: n=47 med +64.1% mean +88.5% win 89%
+     +365d: n=47 med +90.6% mean +110.9% win 100%
+  first week of each zone episode (buy on zone entry)
+     +30d: n=5 med -7.1% mean -1.4% win 40%
+     +90d: n=5 med -10.9% mean +4.1% win 20%
+     +180d: n=5 med +19.5% mean +32.8% win 80%
+     +365d: n=5 med +29.5% mean +229.0% win 100%
+  value-zone weeks that are KNIFE-type (loc<0.33)
+     +30d: n=12 med +4.8% mean +6.0% win 75%
+     +90d: n=12 med +17.0% mean +28.6% win 67%
+     +180d: n=12 med +67.1% mean +87.5% win 83%
+     +365d: n=12 med +118.3% mean +95.6% win 100%
+  O1 metric: INTEREST 8/11=72.7% | every zone week 18/47=38.3% | zone loc>0.67 all weeks 10/15=66.7% | zone loc<0.33 2/12=16.7%
+== Per zone episode: weekly DCA avg cost vs first INTEREST entry vs episode min close ==
+   2018-11-23..2019-03-29 weeks=19 DCA avg 3,755 | interest entry 3,839 (2018-12-21) n_sig=5 | min wk close 3,224 | close 365d after ep end 6,237
+   2020-03-13..2020-03-13 weeks=1 DCA avg 5,579 | interest entry none | min wk close 5,579 | close 365d after ep end 61,188
+   2022-06-17..2022-07-15 weeks=5 DCA avg 20,651 | interest entry 21,238 (2022-06-24) n_sig=2 | min wk close 19,280 | close 365d after ep end 30,290
+   2022-08-05..2022-08-05 weeks=1 DCA avg 23,312 | interest entry none | min wk close 23,312 | close 365d after ep end 29,072
+   2022-08-26..2023-01-13 weeks=21 DCA avg 18,477 | interest entry 21,360 (2022-09-09) n_sig=4 | min wk close 16,522 | close 365d after ep end 42,848
+   2026-12-04..2026-12-04 weeks=1 DCA avg 45,500 | interest entry none | min wk close 45,500 | close 365d after ep end None
+== Forward returns by MVRV band (all weeks with MVRV) ==
+   MVRV 0-0.8: weeks=5 runs=3  +180d n=5 med +191.2% mean +188.0% win 100% | +365d n=5 med +120.0% mean +134.2% win 100%
+   MVRV 0.8-1.0: weeks=41 runs=7  +180d n=41 med +59.4% mean +78.5% win 88% | +365d n=41 med +85.8% mean +110.1% win 100%
+   MVRV 1.0-1.2: weeks=28 runs=11  +180d n=21 med +22.1% mean +19.8% win 67% | +365d n=18 med +66.3% mean +117.5% win 100%
+   MVRV 1.2-1.5: weeks=110 runs=20  +180d n=99 med +8.6% mean +16.4% win 57% | +365d n=83 med +108.5% mean +131.8% win 90%
+   MVRV 1.5-2.0: weeks=150 runs=30  +180d n=143 med +18.7% mean +45.8% win 55% | +365d n=135 med +15.2% mean +89.1% win 56%
+   MVRV 2.0-2.5: weeks=98 runs=24  +180d n=98 med +0.5% mean +16.2% win 51% | +365d n=98 med -21.6% mean +13.7% win 37%
+   MVRV 2.5-99: weeks=54 runs=9  +180d n=54 med -1.2% mean +8.0% win 50% | +365d n=54 med -10.9% mean -3.7% win 41%
+LAST WEEK 2026-12-04 close 45,500 loc 0.18 gate True mvrv 1.0106494025130808 price/realized 0.8678829097325608 zone True
