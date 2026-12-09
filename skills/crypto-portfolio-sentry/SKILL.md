@@ -18,10 +18,145 @@ Two layers, both daily:
    against the story. The cron body carries the owner's position list
    (never in this skill — private numbers stay out of the public repo).
 
-The same skill is the history audit for realized yield. Daily watching
-stays in `scripts/watch.py` / `scripts/positions.py`. A realized-yield
-or "what did this book earn" question uses History audit below, not a
-separate skill.
+This skill is the book of record for three jobs:
+
+1. **Live snapshot** — what is held now (`scripts/positions.py`, plus
+   the discovery and cross-check rules below).
+2. **Monitoring** — the daily broken-story watch (`scripts/watch.py`,
+   `scripts/news.py`).
+3. **History audit** — realized yield (`scripts/history_audit.py`).
+
+`defi-portfolio-manager` is the weekly decision layer (assess, research,
+tickets). It does not keep its own book. It reads the live snapshot
+and the realized-yield history from this skill. It does not read
+`crypto-portfolio` or `defi-pnl` — those are folded here.
+
+## Live snapshot
+
+A snapshot answers "what is in the wallets now". It is not the history
+audit and not a rebalance. One row per position:
+
+`Wallet, Protocol, Type, Pool, Asset, Balance, USD Value, Note`
+
+**Completeness and valuation are different jobs.** DeBank's browser
+profile is the widest EVM position list. Per-venue APIs own the
+number. Zerion is the automated cross-check, not the primary list.
+
+| Chain / venue | Completeness | Valuation |
+|---|---|---|
+| EVM protocols | DeBank in the browser: `https://debank.com/profile/<address>` (claude-in-chrome / chrome-use). Never `api.debank.com`. | The protocol's own NAV (ERC-4626 `convertToAssets`, Morpho assets, Solend `cTokenExchangeRate`, and so on). A DeBank or Rabby price is never a receipt-token NAV — DeBank has printed sUSDe at $1.00 against a $1.26 redemption and syrupUSDC at $1.00 against $1.19. |
+| Anything the registry misses | Same DeBank read. A protocol on DeBank and absent from `positions.py` / Zerion is a coverage gap. Name it. Do not drop it. Standing example: Lighter. | Per-venue API if one exists; otherwise the row stays, value unknown, with the reason. |
+| Solana | Zerion, plus `positions.py` (both token programs, Solend obligations, fragSOL, jlUSDS). DeBank's Solana coverage is partial. | Jupiter `https://lite-api.jup.ag/price/v3?ids=<mints>` (`usdPrice`) only for tokens Zerion left unpriced. fragSOL and Solend still price at their redemption rates in `positions.py`, never at 1×. |
+| TON | swap.coffee `GET https://backend.swap.coffee/v1/ton/wallet/<addr>/balance` and `GET https://tokens.swap.coffee/api/v3/accounts/<addr>/jettons` (~1 req/s). DeBank has no TON. Receipt jettons are the position list. | Cross-check every jetton price with TonAPI. Divergence over 5% → TonAPI wins and the note says so. Storm SLP still prefers the Storm vault rate. |
+| Hyperliquid | DeBank lists it. Zerion does not see it. | HL info API only. Perp marks and vault equity. Spot: `l2Book` on `@<pair index>` from `spotMeta` (`universe[].index`, not the array position). Stables at $1. A token with no price anywhere is unknown, not a silent $0. |
+| AsterDEX | Invisible to both DeBank and Zerion (off-chain engine). | No keyless read. `accountPrivacy: enabled` blocks the public RPC. A V3 read (`GET fapi.asterdex.com/fapi/v3/balance` and `positionRisk`) needs an API-wallet EIP-712 signature; that key can trade, so it is not wired here. Without it the rows are a manual snapshot, dated, and stale after 7 days. |
+
+`scripts/positions.py` remains the daily machine-readable lister
+(registry, Morpho, Merkl, HL, TonAPI, Solana). `scripts/zerion_positions.py`
+is the Zerion cross-check (`ZERION_API_KEY` in the environment, Basic
+auth, key as the username). Reconcile per-wallet totals: within 3% is
+price drift. A protocol on DeBank and missing from both scripts is a
+gap, not a rounding error. The cross-check rules are offline-tested:
+
+```bash
+python3 -m unittest scripts/test_snapshot_crosscheck.py
+```
+
+Perp rows on the Google Sheet use **margin** as the position value,
+with unrealized P&L in the label, not added to the value. Aster
+cross-margin position rows are $0 because the margin is already on
+the Futures Account row. `positions.py` still reports Hyperliquid
+current value as margin + unrealized P&L — say which basis a total
+uses.
+
+### Data-integrity rules
+
+1. **Zerion is eventually consistent.** The same request seconds apart
+   returns different sets (rewards flicker). Fetch twice and union by
+   position id.
+2. **Receipt tokens are not a second copy of the deposit.** With
+   `filter[positions]=no_filter`, Zerion can return both the Maple
+   position and the syrupUSDC wallet token (observed +$9.2k phantom).
+   Known receipts (`syrupUSDC`, `syrupUSDT`, `jUSDC`, `fUSDT`, `fUSDC`,
+   `sUSDe`, `stETH`, `wstETH`, `xGRAIL`) are dropped when that protocol
+   position is present, and relabeled to the protocol when it is not.
+3. **swap.coffee prices on thin receipts go stale** (USDT-SLP quoted
+   +8% versus TonAPI). Over 5% divergence, TonAPI wins. Never silently
+   trust one graph for an LP receipt. Sentry redemption rates (Storm,
+   fragSOL, ERC-4626) still outrank both.
+4. **Hyperliquid spot marks.** `spotMetaAndAssetCtxs` returns `ctxs`
+   indexed by each pair's `index` field, not by its place in
+   `universe`. Zipping `ctxs[i]` to `universe[i]` prices a token off
+   the wrong market (a draft priced UPUMP at $46,800 and MAX at $3.9M).
+   `positions.py` uses `l2Book` on `universe[].index` and does not zip
+   those arrays. Do not add a zip. A missing price is unknown. Do not
+   revive the old "no perp oracle ⇒ $0" rule — it zeroed a real UPUMP
+   balance (~$644 on 2026-07-10).
+5. **Snapshot dust.** The snapshot CSV drops rows under $0.50, except
+   wallets marked keep-all-dust, where a real sub-$0.50 balance is
+   kept because it documents state (that is how a Solend obligation
+   was first seen). This filter does not apply to scam jettons.
+6. **TON spam.** Drop a jetton that is both unverified
+   (`verification != "WHITELISTED"`) and has no price TonAPI or
+   swap.coffee will confirm. That includes `keep_all_dust` wallets.
+   "GRAM" alone is not spam — Coffee's "GRAM/USDT LP" is a real
+   position. The lister's existing keyword filter (UNLOCK, FROZEN,
+   GRAMEVENT, and the homoglyph poison token) still applies.
+
+### Updating the DeFi tab
+
+The sheet is an output. Invested amounts, PnL, and "current" prices
+never come from a previous snapshot. Aggregates are recomputed from
+the rows just fetched.
+
+Build the tab from the merged view: DeBank-discovered EVM positions,
+valued by the per-venue rule above, plus the TON and Solana API rows.
+Spreadsheet `1aunLbpNGo85WqrMHiIsy6nFUija4Lnjot-rIhE-pGU8`, tab `DeFi`.
+Write with `gws` (Sheets scope). Preserve the layout: title row 1
+`DeFi Snapshot — <date> (sources)`, header row 2, positions grouped by
+wallet, one `<label> TOTAL (<address>)` row whose value is a `=SUM()`
+of that block, then a GRAND TOTAL row. Re-read the tab immediately
+before writing — row numbers shift. Clear leftover rows when the new
+table is shorter. Mirror the grand total into the stable cell
+`DeFi!I1` (value in I1, label `GRAND TOTAL:` in H1). `Totals!C7` and
+`Totals!C11` reference `DeFi!I1`. A snapshot that only moves the
+grand-total row breaks Totals.
+
+The sheet's live price formulas live in `dzianisv/GoogleAppScripts`
+(`GoogleScript/Crypto.gs`, `quoteCoinmarketcap()`), not in this repo.
+Do not keep a second copy. The function hits CoinMarketCap's keyless
+website quote endpoint in one batched request, with retry and a
+last-known-good price. ASTER is CMC id 36341, not CoinGecko's `astar`.
+TON/Toncoin is CMC id 11419 (the symbol there is now "GRAM"); that id
+is the accepted mapping. TRUMP has no reliable CMC or GOOGLEFINANCE
+quote — a sheet price for it is a confirmed manual figure, not a live
+formula.
+
+### Snapshot gaps (do not hide them)
+
+- **Lighter.** DeBank shows it; Zerion does not. A public read exists
+  (`GET https://mainnet.zklighter.elliot.ai/api/v1/account?by=l1_address&value=<addr>`)
+  but the cross-margin fields (`available_balance`, `collateral`,
+  per-position initial margin) are not pinned to "cash the investor
+  can withdraw". Do not auto-sum them. Carry a dated manual figure
+  until that relationship is verified. A July 2026 DeBank print
+  (~$595 on one wallet) is stale, not a current balance.
+- **AsterDEX.** Privacy mode blocks a keyless read. The credentialed
+  V3 module is not wired: the API-wallet key can trade. A 2026-07-10
+  manual snapshot (ASTER $3,322.32, USDC $964.17, LINEA $83.16, token
+  quantities unknown for ASTER and LINEA) is stale. Re-read by hand
+  each snapshot. Do not confuse it with a Hyperliquid ASTER perp.
+- **swap.coffee staking** needs a TON-proof (a wallet signature).
+  Staked TON is visible here only as a receipt jetton.
+- **FIVA yield tokens.** A matured YT jetton priced at $0 can still
+  have unclaimed pre-maturity yield on the FIVA dashboard
+  (`app.thefiva.com`). No public REST path found
+  (`api2.thefiva.com` user/rewards/claimable routes 404). That claim
+  is a manual check, not a $0 proof.
+- **Solend** in this skill is the tx-history share reconciliation in
+  `positions.py` (the obligation `depositedAmount` field is stale).
+  Do not replace it with a `marketValue` read from the obligation
+  account.
 
 ## History audit (realized yield)
 
@@ -1442,8 +1577,9 @@ Run these only on the stated trigger, not daily:
   row. Realized-yield coverage for those vaults, Polygon, Avalanche,
   TON, and Solana is the History audit, which labels by contract
   address. re.al destination balances stay unverified.
-- The positions Sheet and the DeFi article are write-ups built
-  FROM this skill's output, never inputs to it: no Sheet ID or
-  article path lives in this skill, invested amounts never come
-  from a Sheet snapshot, and aggregates are recomputed from the
-  final rows at delivery (Accounting rules).
+- The DeFi tab is an output of the live snapshot (layout and
+  `DeFi!I1` are in "Live snapshot"). It is never an input: invested
+  amounts, PnL, and current prices are recomputed from the rows
+  just fetched, not copied out of a previous snapshot.
+- `defi-portfolio-manager` decides the weekly tickets. The book it
+  assesses is this skill's snapshot and history audit.
