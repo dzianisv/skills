@@ -1,0 +1,171 @@
+{
+  "base:0xe6345a32ebf5e36a8fcc13610967127a67d077ef": {
+    "protocol": "Beefy",
+    "vault": "mooAlienBase DAI-USDbC",
+    "asset_type": "DAI/USDbC stable LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/token/0xe6345a32ebf5e36a8fcc13610967127a67d077ef"
+  },
+  "base:0xc2bc4dfcc6757c7815ddb84d6f19e7e21d61f968": {
+    "protocol": "Beefy (CLM)",
+    "vault": "rcowUniswapBaseUSDC-USDT (CLM)",
+    "asset_type": "USDC/USDT stable LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/token/0xc2bc4dfcc6757c7815ddb84d6f19e7e21d61f968"
+  },
+  "optimism:0x450a5a7a65c9a6010f9f8b8d123ec8f99bfcbf95": {
+    "protocol": "Beefy (CLM)",
+    "vault": "rcowUniswapOpUSDC-sUSD (CLM)",
+    "asset_type": "USDC/sUSD stable LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://optimistic.etherscan.io/token/0x450a5a7a65c9a6010f9f8b8d123ec8f99bfcbf95"
+  },
+  "avalanche:0x3c2131a02659343d68c211aaa686750be37d88c4": {
+    "protocol": "Beefy",
+    "vault": "mooAaveUSDC",
+    "asset_type": "USDC lending",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://snowtrace.io/token/0x3c2131a02659343d68c211aaa686750be37d88c4"
+  },
+  "polygon:0xd74b5df80347ce9c81b91864df6a50ffafe44aa5": {
+    "protocol": "Beefy",
+    "vault": "mooPearlUSDC-USDRv3 (Pearl USDC/USDR)",
+    "asset_type": "USDC/USDR stable LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://polygonscan.com/token/0xd74b5df80347ce9c81b91864df6a50ffafe44aa5"
+  },
+  "polygon:0xa7de0d88d02b9589d3b02ce52174431275169b77": {
+    "protocol": "Beefy",
+    "vault": "mooPearlUSDC-USDR (Pearl USDC/USDR sAMM)",
+    "asset_type": "USDC/USDR stable LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://polygonscan.com/token/0xa7de0d88d02b9589d3b02ce52174431275169b77"
+  },
+  "avalanche:0x1205f31718499dbf1fca446663b532ef87481fe1": {
+    "protocol": "Stargate",
+    "vault": "S*USDC",
+    "asset_type": "USDC bridge LP",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://snowtrace.io/token/0x1205f31718499dbf1fca446663b532ef87481fe1"
+  },
+  "base:0x583912292928aa54244f2bb5422daf268e7be77f": {
+    "protocol": "Silo",
+    "vault": "sUSDC-wstETH (Silo wstETH silo, USDC deposit)",
+    "asset_type": "USDC lending",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/address/0xeb42de7d17dfaffd03af48c2a51c3fb7274d3396"
+  },
+  "base:0xeb42de7d17dfaffd03af48c2a51c3fb7274d3396": {
+    "protocol": "Silo",
+    "vault": "Silo V1 wstETH silo",
+    "asset_type": "USDC lending",
+    "role": "vault",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/address/0xeb42de7d17dfaffd03af48c2a51c3fb7274d3396"
+  },
+  "ethereum:0x68aea7b82df6ccdf76235d46445ed83f85f845a3": {
+    "protocol": "Morpho",
+    "vault": "oevUSDC vault",
+    "asset_type": "USDC lending vault",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://etherscan.io/token/0x68aea7b82df6ccdf76235d46445ed83f85f845a3"
+  },
+  "base:0x23479229e52ab6aad312d0b03df9f33b46753b5e": {
+    "protocol": "Morpho",
+    "vault": "exmUSDC vault",
+    "asset_type": "USDC lending vault",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/token/0x23479229e52ab6aad312d0b03df9f33b46753b5e"
+  },
+  "base:0xe62adb491707513ea98b957d9adb73d8d23e191c": {
+    "protocol": "Aerodrome Slipstream",
+    "vault": "AERO-CL-POS (USDC/eUSD CL NFT)",
+    "asset_type": "USDC/eUSD concentrated LP",
+    "role": "npm",
+    "counts_in_yield": true,
+    "link": "https://basescan.org/address/0xe62adb491707513ea98b957d9adb73d8d23e191c"
+  },
+  "polygon:0x40379a439d4f6795b6fc9aa5687db461677a2dba": {
+    "protocol": "Tangible",
+    "vault": "USDR",
+    "asset_type": "depegged USDR",
+    "role": "tracked_asset",
+    "counts_in_yield": true,
+    "link": "https://polygonscan.com/token/0x40379a439d4f6795b6fc9aa5687db461677a2dba"
+  },
+  "polygon:0x3c2269811836af69497e5f486a85d7316753cf62": {
+    "protocol": "LayerZero",
+    "vault": "LayerZero v1 endpoint",
+    "asset_type": "bridge",
+    "role": "bridge",
+    "destination": "real",
+    "counts_in_yield": false,
+    "link": "https://polygonscan.com/address/0x3c2269811836af69497e5f486a85d7316753cf62"
+  },
+  "ton:0:33e9e84d7cbefff0d23b395875420e3a1ecb82e241692be89c7ea2bd27716b77": {
+    "protocol": "Storm Trade",
+    "vault": "USDT-SLP (Storm USDT vault)",
+    "asset_type": "USDT LP vault",
+    "role": "vault",
+    "counts_in_yield": true,
+    "link": "https://tonviewer.com/0:33e9e84d7cbefff0d23b395875420e3a1ecb82e241692be89c7ea2bd27716b77"
+  },
+  "ton:0:e926764ff3d272c73ddeb836975c5521c025ad68e7919a25094e2de3198805f1": {
+    "protocol": "Storm Trade",
+    "vault": "TON-SLP (Storm TON vault)",
+    "asset_type": "TON LP vault (not stable)",
+    "role": "vault",
+    "counts_in_yield": false,
+    "link": "https://tonviewer.com/0:e926764ff3d272c73ddeb836975c5521c025ad68e7919a25094e2de3198805f1"
+  },
+  "ton:0:bcad466a47fa565750729565253cd073ca24d856804499090c2100d95c809f9e": {
+    "protocol": "EVAA",
+    "vault": "EVAA USDT supply",
+    "asset_type": "USDT lending",
+    "role": "vault",
+    "counts_in_yield": true,
+    "link": "https://tonviewer.com/0:bcad466a47fa565750729565253cd073ca24d856804499090c2100d95c809f9e"
+  },
+  "solana:j14XLJZSVMcUYpAfajdZRpnfHUpJieZHS4aPektLWvh": {
+    "protocol": "Jupiter Lend",
+    "vault": "jlUSDS",
+    "asset_type": "USDS lending",
+    "role": "vault_receipt",
+    "counts_in_yield": true,
+    "link": "https://jup.ag/lend"
+  },
+  "solana:FRAGSEthVFL7fdqM8hxfxkfCZzUvmg21cqPJVvC1qdbo": {
+    "protocol": "Fragmetric",
+    "vault": "fragSOL",
+    "asset_type": "SOL restaking (not stable)",
+    "role": "vault_receipt",
+    "counts_in_yield": false,
+    "link": "https://app.fragmetric.xyz/"
+  },
+  "solana:So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo": {
+    "protocol": "Solend (Save)",
+    "vault": "Solend program",
+    "asset_type": "lending",
+    "role": "program",
+    "counts_in_yield": true,
+    "link": "https://solscan.io/account/So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo"
+  },
+  "hyperliquid:0xdfc24b077bc1425ad1dea75bcb6f8158e10df303": {
+    "protocol": "Hyperliquid",
+    "vault": "HLP vault",
+    "asset_type": "USDC market-making vault",
+    "role": "vault",
+    "counts_in_yield": true,
+    "link": "https://app.hyperliquid.xyz/vaults/0xdfc24b077bc1425ad1dea75bcb6f8158e10df303"
+  }
+}
