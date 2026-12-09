@@ -18,6 +18,172 @@ Two layers, both daily:
    against the story. The cron body carries the owner's position list
    (never in this skill — private numbers stay out of the public repo).
 
+The same skill is the history audit for realized yield. Daily watching
+stays in `scripts/watch.py` / `scripts/positions.py`. A realized-yield
+or "what did this book earn" question uses History audit below, not a
+separate skill.
+
+## History audit (realized yield)
+
+When asked to audit, review, or "run over" vault/LP history, or to
+compute realized yield, use this mode. Print one row per position
+(open and closed) with exactly these columns, in this order:
+
+| Wallet (label + address) | Chain | DeFi app | Vault name + link | Asset type | Deposited (date) | Withdrawn (date or "open") | Amount deposited (USD) | PnL (USD, %, APY) |
+|---|---|---|---|---|---|---|---|---|
+
+- PnL = withdrawn + rewards + compensation + current value − deposited.
+  APY is annualized over the holding period (dollar-day weighted when
+  several rows are blended). A same-day round trip uses one day.
+- Below the table: totals (deposited, PnL, yield PnL, blended APY)
+  and data gaps. Unknown fields say "unknown" and why.
+- Also save the same rows as a CSV (`scripts/history_audit.py --out`).
+- Never invent a number. An unpriced reward stays on the row as
+  unknown. It is not forced to $0 and the row is not dropped.
+
+```bash
+python3 scripts/history_audit.py --ledger ledger.json --now <unix> --out audit.csv
+python3 scripts/history_audit.py --fetch --evm <addr> --ton <addr> --sol <addr> \
+    --label <addr>:<name> --now <unix> --out audit.csv
+```
+
+Addresses and labels come from the command line only. `--now` is the
+caller-supplied "as of" timestamp for open-position APY. There is no
+pinned clock and no wallet-specific expected balance in the tests.
+
+### Method (wallet boundary)
+
+Two stages. Stage 1 is a flat transfer ledger. Stage 2 attributes
+positions from that ledger.
+
+Cluster mode is the default for a connected book: every `--label`
+address is one entity. A transfer from one owned wallet to another
+nets to zero and is not a gain or a loss. Single-wallet mode
+(`--no-cluster`) is only for a wallet that does not move funds to
+the others.
+
+A rotation (stable → vault A → stable → vault B) never leaves the
+book, so it is not capital in or capital out. Vault A's withdrawal
+cancels its deposit inside the position row; only the yield remains.
+
+Conservation, checked on every run that is fully priced:
+
+```
+anchor = idle stables + open yield-position value + capital_out − capital_in
+```
+
+Capital in/out is stables that cross the book boundary: an external
+EOA, or a bridge in the registry. A protocol contract is not capital.
+If `|anchor − stable PnL| > $0.01`, the difference is an explicit
+**Unattributed** row, not a silent bucket. Directional positions
+(stETH, fragSOL, TON-SLP) are reported and excluded from that
+stable anchor. Priced non-stable reward tokens (STG, AERO, …) sit
+on the position row and are named in the gaps as outside the stable
+anchor. If any stable or open position is unpriced, the anchor is
+not closed and the report says so — it does not invent the residual.
+
+If a live idle-stable read is passed (`--idle-rpc`) and it disagrees
+with the ledger by more than `max($500, 3%)`, the script exits
+non-zero and prints `refusing to emit a PnL number`.
+
+### Chains
+
+| Chain | History |
+|---|---|
+| Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche | Blockscout v2, then v1, then Rabby. The fuller successful source wins. |
+| TON | TonAPI account events, cursor `next_from` / `before_lt`. `USD₮` is normalized to USDT. |
+| Solana | `getSignaturesForAddress` with a `before` cursor, then `getTransaction`. A null `getTransaction` is a failed fetch, not a skipped signature. |
+| Hyperliquid | `userNonFundingLedgerUpdates` vault deposit/withdraw plus `userVaultEquities`. The ledger method has no cursor; missing deposits are a gap. |
+| re.al | **No fetcher.** Halted July 2025. A LayerZero send toward chain 237 is recorded on the source chain and flagged unverified. Do not invent a redeemed balance. |
+
+### History fetching
+
+A full page is never the whole history.
+
+- Blockscout v2 follows `next_page_params`. HTTP 403 is a failure,
+  not an empty wallet.
+- Blockscout v1 walks `page` / `offset` (page size 100). If a later
+  page repeats an earlier page, the source is **truncated** and its
+  rows are discarded. The old one-shot 10k page is not used.
+- Rabby `GET https://api.rabby.io/v1/user/all_history_list` is paged
+  with `start_time` (exclusive upper bound) until a short page. A
+  page that does not advance is truncated.
+- The successful source with the most distinct transactions is kept.
+  A tie goes to the source that priced more rows. A shorter Blockscout
+  extract does not hide transfers Rabby has. If every source fails,
+  the chain is incomplete, not "no activity".
+- `api.debank.com` is not called. Rabby history is transfers only.
+  A per-transfer `price` may price a reward token at claim time.
+  A Rabby/DeBank price is never a receipt-token NAV (sUSDe, syrupUSDC,
+  vault shares). Stables in the address map are face value $1.
+- Requests send `User-Agent: crypto-portfolio-sentry/1.0`. A 403 from
+  a public RPC or explorer is a filter/UA problem until proven
+  otherwise.
+
+### Labeling, rewards, compensation
+
+DeFi app comes from `scripts/protocol_registry.json`: chain + contract
+address → protocol, vault name, asset type. The token symbol is not
+consulted. A symbol that starts with `moo` is not Beefy, and a symbol
+that starts with `yv` is not Yearn, unless that contract is in the
+registry as that protocol. An address with no entry is **Unidentified**
+and still listed, with a gap. The Silo share
+`0x583912292928aa54244f2bb5422daf268e7be77f` (silo
+`0xeb42de7d17dfaffd03af48c2a51c3fb7274d3396`) is Silo. Morpho oevUSDC
+`0x68aea7b82df6ccdf76235d46445ed83f85f845a3` is Morpho. Beefy CLM
+receipts (`rcow…`) are Beefy (CLM) by address.
+
+Inflows from the Merkl distributor
+`0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae` are rewards. They are
+priced (stable face value, or the transfer's claim-time price) and
+kept. They are not zeroed and not dropped. A Merkl breakdown whose
+`reason` is `resolv-compensation` is compensation on the exmUSDC
+vault `0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e`, same link as
+`positions.py`. The row shows deposited, recovered, compensation,
+current, and net as separate figures in the notes. Compensation is
+not a second profit line and not blended into ordinary pool yield.
+A stuck vault (balance > 0, withdrawable 0) stays "open"; its paper
+share value is not the current value. Pass that with `--valuations`.
+Without a valuation, current value is unknown.
+
+A reward token that is later sent out (usually a swap to stables)
+is flagged: claim-time value and swap proceeds must not both be
+counted. Spam is a URL, a domain, or a homoglyph. The words reward,
+claim, and redeem are not spam.
+
+### Tests
+
+Offline, fixture-based, no network, no wallet-specific expected balance:
+
+```bash
+python3 -m unittest scripts/test_history_audit.py
+```
+
+The reconciliation fixture rebuilds the positions a Blockscout-only,
+four-chain, symbol-substring pass missed or mislabeled: AlienBase on
+Base (~+$1,422), Beefy vaults including CLM, Stargate on Avalanche
+with STG rewards, Pearl USDC/USDR on Polygon, the USDR send toward
+re.al (flagged, not invented), Silo not labeled Beefy, Morpho oevUSDC
+not labeled Yearn, the $5,110.46 Merkl compensation on exmUSDC, and
+TON (Storm, EVAA) and Solana (Solend, Jupiter, fragSOL) positions.
+Wallets in the fixture are synthetic.
+
+### Still not recoverable from this script
+
+- re.al balances after the halt. Source-chain LayerZero sends only.
+- AsterDEX and Lighter. Account privacy; no keyless read.
+- Concentrated-liquidity NFT math (tick / `sqrtPriceX96`). USD is
+  taken from the stable legs in the history. If the indexer omits
+  those legs, the position is a gap, not a guessed value.
+- A reward token sold for stables needs the resale gap reviewed; the
+  script does not yet drop one of the two legs automatically.
+- Solend cToken mints and reward-gauge addresses that are not in
+  `protocol_registry.json` stay Unidentified until the address is
+  added. They are still listed. Do not guess them from the symbol.
+- The daily lister (`positions.py`) is a separate path. It still
+  does not paginate Base history. Realized-yield questions use
+  `history_audit.py`.
+
 ## Watchlist (protocols, not positions)
 
 | Asset | Story that must hold | What breaks it |
@@ -44,9 +210,11 @@ Fluid fUSDT EXITED Dec 6 (USDT back in B3); Maple B3 EXITED Dec 5
 NOT in any withdrawal queue — a Dec 6 request was sent from the
 wrong (Base) wallet and queued nothing. Never report L3 Maple
 queued/settled until USDC lands on L3 Ethereum and the amount is
-verified live. Beefy / Seamless / Velodrome are historical only:
-no registry contracts and no news feed cover them (only SEAM dust
-is named) — a live balance there is a manual check, not a row.
+verified live. Beefy / Seamless / Velodrome have no daily
+balance row and no news feed (only SEAM dust is named) — a live
+balance there is a manual check, not a watch.py row. History
+audits label the vaults that are in `scripts/protocol_registry.json`
+by contract address.
 
 Collateral behind the loans (BTC, ETH, XRP for Maple) matters only
 through the story: a price crash is not a break by itself —
@@ -309,7 +477,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Fluid fUSDT (B3, exited Dec 6, 2026 — method kept for re-entry) | tx-sum: net USDT to FluidLiquidityProxy `0x52aa899454998be5b000ad077a46bbe360f4e497` | $14,633.00 net (15,633 dep 2026-06-25 − 1,000 redeemed 2026-08-19) |
 | sUSDe (L3) | tx-sum: net USDe to StakedUSDe `0x9d39A5DE30e57443BfF2A8307A4256c8797A3497` | $2,886.63 USDe staked 2026-01-04 (2,376.84 sUSDe minted) |
 | stETH (L3) | tx-sum: net mints from 0x0 + DefiLlama historical ETH price at first mint (noon UTC) | 1.3871 ETH ≈ $6,150.14 (minted 2025-09-11, ETH $4,433.65) |
-| Morpho exmUSDC (L3, Base) | n/d — Base deposit history unfetchable keyless | Base Blockscout Cloudflare-blocked; Base publicnode needs an archive token |
+| Morpho exmUSDC (L3, Base) | history audit, not this lister — Base Blockscout is often 403; `history_audit.py` falls back to Rabby history | Daily lister still has no paginated Base tokentx. Realized yield uses History audit. |
 | Hyperliquid HLP (L3) | protocol API: HL ledger `vaultDeposit` − `vaultWithdraw` | $5,000.00 (2,000 + 3,000 on 2025-10-25) |
 | Hyperliquid spot (HYPE/USOL/UPUMP) | protocol API: net buy fills | L3 HYPE $4,602.78, USOL $2,499.82; L1 HYPE $2,249.98, UPUMP $1,750.00 |
 | Hyperliquid perps (JUP/ASTER) | current margin | labelled "(current margin)" |
@@ -1031,9 +1199,10 @@ in-page. Never sign or send anything for a read.
   1.302 / par 1.0 floors. An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
 - Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback. **Null-fetch hole (Dec 5, 2026 follow-up fix):** a `getTransaction` returning a null result was silently skipped without counting as a failed fetch, so an incomplete history passed as verified — one full run dropped the Sep 10, 2025 deposit tx and printed the live $16,666 cUSDC position as $0 ("stale entry"). A null result now counts as a failed fetch (verified=False → unpriced row). A standalone re-derivation the same evening returned the exact correct 12,800,195,893 shares, so the derivation itself is sound; the hole was fetch accounting only.
-- Morpho exmUSDC invested — n/d (Base deposit history unfetchable
-  keyless: Base Blockscout Cloudflare-blocked from this VM; Base
-  publicnode needs an archive token).
+- Morpho exmUSDC invested — the daily lister still has no paginated
+  Base tokentx (Blockscout 403). Realized yield, including the
+  Merkl compensation, is the History audit, which falls back to
+  Rabby history instead of stopping on that 403.
 - TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3
   transfers netting to 0 — mints not visible; check in the Storm
   app). DeDust / Coffee LP invested — n/d (LP deposit amounts
@@ -1240,9 +1409,12 @@ Run these only on the stated trigger, not daily:
 ## Known gaps (do not paper over)
 
 - DeBank misprices receipt tokens (sUSDe at $1.00 vs $1.26 live,
-  syrupUSDC at $1.00 vs $1.19 live) — never use DeBank for NAVs.
-  DeBank is also EVM-only (Solana/TON addresses rejected as
-  "incorrect address" — verified Dec 4).
+  syrupUSDC at $1.00 vs $1.19 live) — never use DeBank or Rabby for
+  NAVs. `api.debank.com` is not called. Rabby's public
+  `all_history_list` is allowed as a transfer history fallback
+  (EVM only; Solana and TON stay on their own RPCs). A Rabby
+  per-transfer price may price a reward token at claim time. It
+  is never a vault share price.
 - eUSD: Reserve Protocol Electronic Dollar IS CoinGecko
   `electronic-usd` (the "eusd" id is an unrelated microcap — never
   use it; it once printed $0.00001 and faked a depeg). Lybra eUSD is
@@ -1264,10 +1436,12 @@ Run these only on the stated trigger, not daily:
 - News judgment is the agent's; the script cannot catch a story that
   breaks without moving a price yet.
 - Lister gaps (positions, pools, yield, risks): see "Unified
-  listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT,
-  Polygon staking/USDR, DeDust/Coffee LP invested (priced via
-  TonAPI), Morpho APY, Beefy/Seamless/Velodrome (historical,
-  uncovered).
+  listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT
+  tick math, DeDust/Coffee LP invested (priced via TonAPI), Morpho
+  APY. Beefy / Seamless / Velodrome still have no daily balance
+  row. Realized-yield coverage for those vaults, Polygon, Avalanche,
+  TON, and Solana is the History audit, which labels by contract
+  address. re.al destination balances stay unverified.
 - The positions Sheet and the DeFi article are write-ups built
   FROM this skill's output, never inputs to it: no Sheet ID or
   article path lives in this skill, invested amounts never come
