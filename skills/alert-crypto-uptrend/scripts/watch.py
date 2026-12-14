@@ -9,8 +9,12 @@ close in the bottom third of the range (loc < 0.33):
     knife episode. New low within 4 weeks: 87.4% (76/87) Binance, 83.9%
     (94/112) Bitstamp (published btc-dip-backtests knife.py;
     round 11's 83.2% superseded). Round 19: after the early low
-    prints in week 1, another low days 8-28 is 53.3%/51.9%
-    (60.9%/58.3% deep cell), not 87%. The episode starts on the first loc33 week of a run of
+    prints in week 1, another low days 8-28 is first-in-cluster
+    47.1% (8/17) Binance, 37.5% (3/8) deep cell (Dec 13, 2026
+    correction of round 19: pooled counting double-counted
+    overlapping cases from the same falls — one count per fall,
+    cases <56 days apart chained; Wilson 95% 26-69% / 14-69%),
+    not 87%. The episode starts on the first loc33 week of a run of
     consecutive loc33 weeks (round 11 first-completion counting), stays
     active while the gate holds at weekly closes, ends when the gate
     clears OR a weekly close prints loc > 0.67. The KNIFE alert fires
@@ -25,10 +29,12 @@ close in the bottom third of the range (loc < 0.33):
     carries the weekly 87% rate. Median lead over the Friday close:
     3 days. The 91.9% is a new low below THAT DAY's low only — it
     is never quoted as another low below the knife week's / early
-    low; once the early low has printed, that event is the round-19
-    conditional 53.3% (32/60), 60.9% (14/23) when depth < -45%,
-    and the inside-knife copy quotes that rate with the day-low
-    reference.
+    low; once the early low has printed, that event is the
+    first-in-cluster conditional 47.1% (8/17), 37.5% (3/8) when
+    depth < -45% (Wilson 95% 26-69% / 14-69%), conditional on the
+    early low having printed in days 1-7 and the fall surviving
+    to day 8 — and the inside-knife copy quotes that rate with the
+    day-low reference.
   CORRECTION (round 12): round 11's "LOW30 84.4%" was the composite
   (new low within 30d OR lower close), mislabelled as "close lower".
   The pure close-lower rate is 38.5% weekly / 41.5% daily — a coin
@@ -41,9 +47,10 @@ certified rule). Weekly close in the top third (loc > 0.67) AND the
 value zone holds (>= 2 of 4 at the Friday close): MVRV < 1.0, Puell
 < 0.5, % supply in profit < 55%, price <= 1.10 x realized price.
 One alert per run of consecutive qualifying weeks. Published
-variants 72.7% (8/11) Binance, 60.9% (14/23) Bitstamp (original
+variants 72.7% (8/11) Binance (original
 construction 76.5% (13/17)); missed growth +10.4% — a forward test of the
-rule, not a proven signal. The round-10 demand check (daily mean
+rule, not a proven signal. The Bitstamp variant is not quoted in alert
+copy (Dec 13, 2026 correction — see the round-10 report). The round-10 demand check (daily mean
 Coinbase premium) is CONTEXT in the alert, never a gate.
 
 STATE 3 — CAPITULATION (funding cross, rounds 15-16, Dec 6, 2026 —
@@ -842,8 +849,11 @@ def knife_early_low(week_fri, week_low, daily):
     print in the first 7 days after the Friday close? Returns dict
     {printed, low, date} — low/date of the lowest bar in the window
     (None when the window has no bars yet). Once printed, another low
-    in days 8-28 is 53.3% (32/60), 60.9% (14/23) when depth < -45% —
-    the 87.4% unconditional rate no longer applies."""
+    in days 8-28 is first-in-cluster 47.1% (8/17), 37.5% (3/8) when
+    depth < -45% (Wilson 95% 26-69% / 14-69%) — the 87.4%
+    unconditional rate no longer applies. The rate is conditional on
+    the early low having printed in days 1-7 and the fall surviving
+    to day 8."""
     window = [b for b in daily
               if week_fri < b["date"] <= week_fri + datetime.timedelta(days=7)]
     if not window:
@@ -858,10 +868,15 @@ def knife_early_low(week_fri, week_low, daily):
 
 def another_low_rate(dd):
     """(rate_txt, deep) for the another-low probability after the
-    early low printed (round 19)."""
+    early low printed (round 19, corrected Dec 13, 2026:
+    first-in-cluster counting — one count per fall, cases <56 days
+    apart chained — because pooled counting double-counted
+    overlapping cases from the same falls. The rate is conditional
+    on the early low having printed in days 1-7 and the fall
+    surviving to day 8; see scripts/knife_conditions.py §8.)"""
     if dd is not None and dd < -0.45:
-        return "60,9% (14 из 23, глубина ниже −45%)", True
-    return "53,3% (32 из 60)", False
+        return "37,5% (3 из 8, глубина ниже −45%; 95% интервал Вилсона 14–69%)", True
+    return "47,1% (8 из 17; 95% интервал Вилсона 26–69%)", False
 
 
 def intraweek_state(daily, today):
@@ -919,7 +934,7 @@ def knife_alert_text(week, close, dd, loc):
         "минимум в ближайшие 4 недели был в 87% случаев на Binance "
         "(76 из 87) и 84% на Bitstamp (94 из 112). Если минимум уже "
         "напечатался в первую неделю, ещё один ниже — примерно в "
-        "53–61% случаев, не 87%. "
+        "37–47% случаев, не 87%. "
         "Цена через месяц при этом чаще выше — сигнал значит «жди нового "
         "минимума», а не «будет падать дальше». Это про докупки на "
         "падении, обычный план не трогаем."
@@ -931,9 +946,9 @@ def daily_warning_text(day, close, loc, inside_knife=False, day_low=None,
     """Daily-warning copy. Fires on a new run of qualifying days,
     including inside an active weekly knife (Dec 7, 2026); the
     inside_knife branch must never quote 91.9% as another low
-    below the early low — inside a knife that event is the round-19
-    conditional (53.3%, 60.9% deep), and 91.9% is anchored to the
-    day's own low only."""
+    below the early low — inside a knife that event is the
+    first-in-cluster conditional (47.1%, 37.5% deep), and 91.9% is
+    anchored to the day's own low only."""
     head = (
         f"ALERT: DAILY WARNING — день {day:%d %b %Y}, закрытие "
         f"${close:,.0f}, внизу диапазона (loc {loc:.2f}).\n"
@@ -948,8 +963,10 @@ def daily_warning_text(day, close, loc, inside_knife=False, day_low=None,
                 "новый сигнал. Ещё один минимум ниже уже "
                 "напечатанного "
                 f"${early_low['low']:,.0f} — в "
-                f"{another_low_txt or '53,3% (32 из 60)'} случаев, "
-                "не 87% и не 91,9%. 91,9% (638 из 694) — это только "
+                f"{another_low_txt or '47,1% (8 из 17; 95% интервал Вилсона 26–69%)'} случаев, "
+                "не 87% и не 91,9%. Вероятность условная: ранний "
+                "минимум уже напечатался в дни 1–7, падение дожило "
+                "до дня 8. 91,9% (638 из 694) — это только "
                 "новый минимум" + day_low_txt + " в течение 4 недель, "
                 "а не минимум ниже раннего минимума ножа. Одной "
                 "суммой не покупать."
@@ -982,8 +999,9 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
         f"{zone['zone_n']} проверкам из 4: {names}. "
         "По истории в таких случаях цена не падала ниже минимума этой "
         "недели в следующие 4 недели и заканчивала месяц выше: 72,7% "
-        "на Binance (8 из 11) и 60,9% на Bitstamp (14 из 23); исходный "
-        "подсчёт давал 76,5% (13 из 17). Случаев мало, вход медианно "
+        "на Binance (8 из 11); исходный подсчёт давал 76,5% (13 из 17). "
+        "Вариант Bitstamp в алерте не приводится (проверка 13 дек 2026, "
+        "см. отчёт раунда 10). Случаев мало, вход медианно "
         "на 10,4% выше минимума — это проверка правила в деле, а не "
         "доказанный сигнал."
     )
@@ -1257,8 +1275,9 @@ def main():
             f"{interest_week['loc']:.2f}, gate {interest_week['gate']})"
         )
 
-    # Early-low tracking (round 19): once the predicted new low has
-    # printed in week 1, another low is 53.3% / 60.9% deep, not 87%.
+    # Early-low tracking (round 19, corrected Dec 13, 2026):
+    # once the predicted new low has printed in week 1, another low
+    # is first-in-cluster 47.1% / 37.5% deep, not 87%.
     early = None
     if episode_active:
         kw = weekly[ep_start]
