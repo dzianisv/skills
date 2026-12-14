@@ -47,10 +47,12 @@ certified rule). Weekly close in the top third (loc > 0.67) AND the
 value zone holds (>= 2 of 4 at the Friday close): MVRV < 1.0, Puell
 < 0.5, % supply in profit < 55%, price <= 1.10 x realized price.
 One alert per run of consecutive qualifying weeks. Published
-variants 72.7% (8/11) Binance (original
-construction 76.5% (13/17)); missed growth +10.4% — a forward test of the
-rule, not a proven signal. The Bitstamp variant is not quoted in alert
-copy (Dec 13, 2026 correction — see the round-10 report). The round-10 demand check (daily mean
+variants 72.7% (8/11) Binance and 60.9% (14/23) Bitstamp, same
+O1 outcome (no new low below the signal week's low in 4w AND higher
+close 4w later; original construction 76.5% (13/17)); missed growth
++10.4% — a forward test of the rule, not a proven signal. The 60.9%
+is interest O1, NOT the round-19 another-low rate (47.1% / 37.5%
+deep). The round-10 demand check (daily mean
 Coinbase premium) is CONTEXT in the alert, never a gate.
 
 STATE 3 — CAPITULATION (funding cross, rounds 15-16, Dec 6, 2026 —
@@ -999,9 +1001,11 @@ def interest_alert_text(week, close, loc, zone, prem_mean, prem_day):
         f"{zone['zone_n']} проверкам из 4: {names}. "
         "По истории в таких случаях цена не падала ниже минимума этой "
         "недели в следующие 4 недели и заканчивала месяц выше: 72,7% "
-        "на Binance (8 из 11); исходный подсчёт давал 76,5% (13 из 17). "
-        "Вариант Bitstamp в алерте не приводится (проверка 13 дек 2026, "
-        "см. отчёт раунда 10). Случаев мало, вход медианно "
+        "на Binance (8 из 11); на Bitstamp тот же исход O1 — 60,9% "
+        "(14 из 23); исходный подсчёт давал 76,5% (13 из 17). "
+        "60,9% здесь — это исход O1 интереса, а не вероятность ещё "
+        "одного минимума после ножа (та — 47,1%, 37,5% в глубокой "
+        "ячейке). Случаев мало, вход медианно "
         "на 10,4% выше минимума — это проверка правила в деле, а не "
         "доказанный сигнал."
     )
