@@ -20,21 +20,21 @@ close in the bottom third of the range (loc < 0.33):
     clears OR a weekly close prints loc > 0.67. The KNIFE alert fires
     once per loc33 run. The hourly signal is NOT suppressed inside the
     episode (Dec 7, 2026 user decision, see GATING below).
-  - Daily early warning (revised Dec 13, 2026): gate TRUE and
+  - Daily early warning (revised Dec 14, 2026): gate TRUE and
     the day's close loc < 0.33. One warning per run of consecutive
     qualifying days — a new run fires even inside an active weekly
     knife episode (Dec 7, 2026: information flow is not suppressed).
-    FAIL4 91.9% (638/694) vs the knife base 88.2% — the lift is
-    small (+3.7pp); the warning says "wait for Friday", it never
-    carries the weekly 87% rate. Median lead over the Friday close:
-    3 days. The 91.9% is a new low below THAT DAY's low only — it
-    is never quoted as another low below the knife week's / early
-    low; once the early low has printed, that event is the
-    first-in-cluster conditional 47.1% (8/17), 37.5% (3/8) when
-    depth < -45% (Wilson 95% 26-69% / 14-69%), conditional on the
-    early low having printed in days 1-7 and the fall surviving
-    to day 8 — and the inside-knife copy quotes that rate with the
-    day-low reference.
+    Per the user's Dec 13, 2026 instruction, the alert copy quotes
+    NO rate for the current episode: the r12 FAIL4 rate is a
+    per-run historical figure (see r12 report) and must not be
+    quoted for a fall that has already printed several lows.
+    Median lead over the Friday close: 3 days [r12 §4]. Inside a
+    knife, once the early low has printed, the copy quotes only
+    the first-in-cluster conditional 47.1% (8/17), 37.5% (3/8)
+    when depth < -45% (Wilson 95% 26-69% / 14-69%), conditional
+    on the early low having printed in days 1-7 and the fall
+    surviving to day 8 — see r19 addendum 2026-12-14,
+    `knife_conditions.py` §8.
   CORRECTION (round 12): round 11's "LOW30 84.4%" was the composite
   (new low within 30d OR lower close), mislabelled as "close lower".
   The pure close-lower rate is 38.5% weekly / 41.5% daily — a coin
@@ -946,18 +946,17 @@ def knife_alert_text(week, close, dd, loc):
 def daily_warning_text(day, close, loc, inside_knife=False, day_low=None,
                        early_low=None, another_low_txt=None):
     """Daily-warning copy. Fires on a new run of qualifying days,
-    including inside an active weekly knife (Dec 7, 2026); the
-    inside_knife branch must never quote 91.9% as another low
-    below the early low — inside a knife that event is the
-    first-in-cluster conditional (47.1%, 37.5% deep), and 91.9% is
-    anchored to the day's own low only."""
+    including inside an active weekly knife (Dec 7, 2026). Per the
+    user's Dec 13, 2026 instruction the copy quotes NO daily-warning
+    rate for the current episode — plain wording only. Inside a
+    knife, once the early low has printed, the copy quotes only
+    the first-in-cluster conditional (47.1%, 37.5% deep; r19
+    addendum 2026-12-14)."""
     head = (
         f"ALERT: DAILY WARNING — день {day:%d %b %Y}, закрытие "
         f"${close:,.0f}, внизу диапазона (loc {loc:.2f}).\n"
     )
     if inside_knife:
-        day_low_txt = (f" ниже дневного минимума ${day_low:,.0f}"
-                       if day_low is not None else "")
         if early_low is not None and early_low.get("printed"):
             return head + (
                 "День закрылся внизу своего диапазона внутри активного "
@@ -966,27 +965,22 @@ def daily_warning_text(day, close, loc, inside_knife=False, day_low=None,
                 "напечатанного "
                 f"${early_low['low']:,.0f} — в "
                 f"{another_low_txt or '47,1% (8 из 17; 95% интервал Вилсона 26–69%)'} случаев, "
-                "не 87% и не 91,9%. Вероятность условная: ранний "
+                "не 87%. Вероятность условная: ранний "
                 "минимум уже напечатался в дни 1–7, падение дожило "
-                "до дня 8. 91,9% (638 из 694) — это только "
-                "новый минимум" + day_low_txt + " в течение 4 недель, "
-                "а не минимум ниже раннего минимума ножа. Одной "
+                "до дня 8. Одной "
                 "суммой не покупать."
             )
         return head + (
             "День закрылся внизу своего диапазона внутри активного "
             "ножа по закрытию пятницы. Нож уже подтверждён, это не "
-            "новый сигнал. 91,9% (638 из 694) — это только новый "
-            "минимум" + day_low_txt + " в течение 4 недель, а не "
-            "минимум ниже минимума недели ножа. Одной суммой не "
-            "покупать."
+            "новый сигнал. Минимум недели ножа в первую неделю пока "
+            "не обновлён. Одной суммой не покупать."
         )
     return head + (
         "Нож формируется. Биткоин падает, день закрылся внизу своего "
-        "диапазона. По истории после таких дней новый минимум в течение "
-        "4 недель — в 91,9% случаев (638 из 694), но в ноже это почти "
-        "обычно (база 88,2%). Ждём пятницы: если неделя тоже закроется "
-        "внизу — это нож, не покупать."
+        "диапазона. Это раннее предупреждение, а не подтверждение "
+        "ножа. Ждём пятницы: если неделя тоже закроется внизу — это "
+        "нож, не покупать одной суммой."
     )
 
 
