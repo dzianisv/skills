@@ -16,11 +16,18 @@ close in the bottom third of the range (loc < 0.33):
     clears OR a weekly close prints loc > 0.67. The KNIFE alert fires
     once per loc33 run. The hourly signal is NOT suppressed inside the
     episode (Dec 7, 2026 user decision, see GATING below).
-  - Daily early warning: gate TRUE and the day's close loc < 0.33. One
-    warning per run of consecutive qualifying days. FAIL4 91.9%
-    (638/694) vs the knife base 88.2% — the lift is small (+3.7pp);
-    the warning says "wait for Friday", it never carries the weekly
-    87% rate. Median lead over the Friday close: 3 days.
+  - Daily early warning (common sense, Dec 13, 2026): gate TRUE and
+    the day's close loc < 0.33, ONLY before a weekly knife is
+    confirmed — it never fires inside an active weekly knife episode,
+    and never within 28 days of the previous daily warning (28-day
+    skip, r18-style dedup). One warning per run of consecutive
+    qualifying days. FAIL4 91.9% (638/694) vs the knife base 88.2% —
+    the lift is small (+3.7pp); the warning says "wait for Friday",
+    it never carries the weekly 87% rate. Median lead over the Friday
+    close: 3 days. The 91.9% is a new low below THAT DAY's low only —
+    it is never quoted as another low below the knife week's / early
+    low; once the early low has printed, that event is the round-19
+    conditional 53.3% (32/60), 60.9% (14/23) when depth < -45%.
   CORRECTION (round 12): round 11's "LOW30 84.4%" was the composite
   (new low within 30d OR lower close), mislabelled as "close lower".
   The pure close-lower rate is 38.5% weekly / 41.5% daily — a coin
@@ -302,6 +309,7 @@ def load_state(path):
     s.setdefault("knife_episode_active", False)
     s.setdefault("knife_episode_start", None)
     s.setdefault("daily_warning_run", None)
+    s.setdefault("daily_warning_last_fired", None)
     s.setdefault("interest_run_start", None)
     s.setdefault("interest_last_week", None)
     s.setdefault("capitulation_last_cross", None)
@@ -315,6 +323,7 @@ def load_state(path):
         "knife_episode_active": bool(s["knife_episode_active"]),
         "knife_episode_start": s["knife_episode_start"],
         "daily_warning_run": s["daily_warning_run"],
+        "daily_warning_last_fired": s["daily_warning_last_fired"],
         "interest_run_start": s["interest_run_start"],
         "interest_last_week": s["interest_last_week"],
         "capitulation_last_cross": s["capitulation_last_cross"],
@@ -918,20 +927,41 @@ def knife_alert_text(week, close, dd, loc):
     )
 
 
-def daily_warning_text(day, close, loc, inside_knife=False):
+def daily_warning_text(day, close, loc, inside_knife=False, day_low=None,
+                       early_low=None, another_low_txt=None):
+    """Daily-warning copy. Normally fires only BEFORE a weekly knife
+    is confirmed (Dec 13, 2026 fix); the inside_knife branch is a
+    defensive fallback only and must never quote 91.9% as another low
+    below the early low — inside a knife that event is the round-19
+    conditional (53.3%, 60.9% deep), and 91.9% is anchored to the
+    day's own low only."""
     head = (
         f"ALERT: DAILY WARNING — день {day:%d %b %Y}, закрытие "
         f"${close:,.0f}, внизу диапазона (loc {loc:.2f}).\n"
     )
     if inside_knife:
-        # Dec 7, 2026: daily warning fires inside a weekly knife too,
-        # as information (same principle as the hourly unsuppression).
+        day_low_txt = (f" ниже дневного минимума ${day_low:,.0f}"
+                       if day_low is not None else "")
+        if early_low is not None and early_low.get("printed"):
+            return head + (
+                "День закрылся внизу своего диапазона внутри активного "
+                "ножа по закрытию пятницы. Нож уже подтверждён, это не "
+                "новый сигнал. Ещё один минимум ниже уже "
+                "напечатанного "
+                f"${early_low['low']:,.0f} — в "
+                f"{another_low_txt or '53,3% (32 из 60)'} случаев, "
+                "не 87% и не 91,9%. 91,9% (638 из 694) — это только "
+                "новый минимум" + day_low_txt + " в течение 4 недель, "
+                "а не минимум ниже раннего минимума ножа. Одной "
+                "суммой не покупать."
+            )
         return head + (
-            "День закрылся внизу своего диапазона внутри активного ножа "
-            "по закрытию пятницы. По истории после таких дней новый "
-            "минимум в течение 4 недель — в 91,9% случаев (638 из 694), "
-            "но в ноже это почти обычно (база 88,2%). Это информация, "
-            "не новый сигнал: нож уже активен, одной суммой не покупать."
+            "День закрылся внизу своего диапазона внутри активного "
+            "ножа по закрытию пятницы. Нож уже подтверждён, это не "
+            "новый сигнал. 91,9% (638 из 694) — это только новый "
+            "минимум" + day_low_txt + " в течение 4 недель, а не "
+            "минимум ниже минимума недели ножа. Одной суммой не "
+            "покупать."
         )
     return head + (
         "Нож формируется. Биткоин падает, день закрылся внизу своего "
@@ -1296,9 +1326,10 @@ def main():
     if iw_log:
         print(iw_log)
 
-    # Daily warning: fires on a new run of qualifying days, including
-    # inside an active weekly knife episode (Dec 7, 2026: information
-    # flow is not suppressed; copy carries the knife context).
+    # Daily warning (common sense, Dec 13, 2026): a pre-confirmation
+    # early warning ONLY. It never fires inside an active weekly knife
+    # episode — the knife alert already covers that fall — and never
+    # within 28 days of the previous daily warning (28-day skip).
     fire_daily = False
     if daily_run_active:
         prev = state.get("daily_warning_run")
@@ -1310,13 +1341,33 @@ def main():
                             <= daily[last_idx]["date"])
             except ValueError:
                 same_run = False
-        if not same_run:
+        last_fired = state.get("daily_warning_last_fired")
+        within_28d = False
+        if last_fired:
+            try:
+                last_fired_d = datetime.date.fromisoformat(last_fired)
+                within_28d = (
+                    0 <= (daily[last_idx]["date"] - last_fired_d).days < 28
+                )
+            except ValueError:
+                within_28d = False
+        if not same_run and not episode_active and not within_28d:
             fire_daily = True
+            state["daily_warning_last_fired"] = \
+                daily[last_idx]["date"].isoformat()
         state["daily_warning_run"] = daily_run_start.isoformat()
+        suppressed = (
+            "suppressed: inside active knife episode"
+            if episode_active else
+            "suppressed: within 28d of last daily warning"
+            if within_28d else
+            "already alerted for this run" if same_run else ""
+        )
         print(
             f"DAILY: warning run since {daily_run_start} "
             f"(last day {daily[last_idx]['date']}, loc "
             f"{loc_of(daily[last_idx]['close'], daily[last_idx]['high'], daily[last_idx]['low']):.2f})"
+            + (f" — {suppressed}" if suppressed else "")
         )
     else:
         state["daily_warning_run"] = None
@@ -1450,10 +1501,14 @@ def main():
         alerted_this_run = True
     if fire_daily:
         d = daily[last_idx]
+        rate_txt = None
+        if episode_active and early is not None and early["printed"]:
+            rate_txt, _ = another_low_rate(weekly[ep_start]["dd"])
         alert = daily_warning_text(
             d["date"], d["close"],
             loc_of(d["close"], d["high"], d["low"]),
-            inside_knife=episode_active)
+            inside_knife=episode_active, day_low=d["low"],
+            early_low=early, another_low_txt=rate_txt)
         print(alert)
         print(notify(state, alert))
         alerted_this_run = True
