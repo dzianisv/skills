@@ -78,6 +78,10 @@ Proposal only — the user did not approve the funds, levels, or start date (Dec
 
 11. **The alert action is simplified Weinstein, not the full book (Dec 8, 2026).** Before advising a buy on a Stage 2 ETF, read and follow [analyst-weinstein](../analyst-weinstein/SKILL.md) and run its five-input check on the latest completed week. Do not duplicate its criteria here. Never present simplified `stage-2` as a clean full-Weinstein buy when that check conflicts.
 
+## Telegram delivery (Dec 13, 2026 — same as alert-crypto-uptrend)
+
+Every alert that goes to the Stocks chat also goes to Telegram via the bot @MichaelBurryTraderBot (chat_id 1916982742), same text, via `python3 ~/workspace/custom-connectors/custom.telegram/bin/send_message.py 1916982742 "<text>"`. Dip-chart alerts also send the chart as a photo via `send_photo.py 1916982742 <chart.png> "<short caption>"` after the text. Silent runs stay silent in both channels. A Telegram send failure never blocks or replaces the chat alert — log it and report it.
+
 ## Running the check
 
 ```bash
