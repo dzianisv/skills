@@ -67,7 +67,7 @@ STATE 2, never a buy trigger; the knife state still governs.
 Outside knives the edge mostly vanishes (n=21, unproven). Round 16:
 linear correlation of funding/premium levels vs forward returns is
 ~0 (|r| <= 0.05); tails only. The inside-knife correlation was
--0.217 pre-2023 but -0.052 post-2023 — basis-trade capital has
+-0.257 pre-2023 (r16 §4; -0.217 is the pooled inside-knife r) but -0.052 post-2023 — basis-trade capital has
 compressed funding extremes and the effect has weakened; the alert
 copy says so. LIVE CHECK is the hourly Hyperliquid proxy, backtested round 25 thin (n=19, win30d 73.7%)
 fundingHistory (Binance fapi is geo-blocked from this VM, the vision
