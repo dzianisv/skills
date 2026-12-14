@@ -44,14 +44,41 @@ only. A mid-week poke is not a signal (Nov 9, 2026 SPY retest trap).
    PROVISIONAL, returns QUIET and leaves state untouched — the alert
    fires when the week completes.
 
+Full five-input Weinstein state (added Dec 13, 2026; definitions are
+the analyst-weinstein framework's operational definitions, identical
+to scripts/stage_check.py — the simplified `action=` label stays
+state-only and never issues a buy call; the full check decides):
+  1. Price vs 30-week MA + MA slope: close_adj, ma30, vs_ma, slope10
+     (MA change over 10 weeks, %).
+  2. Volume: vol_ratio (this week vs 12-week average, excl. this week)
+     plus the 12-week up/down-week volume signature — vol_up12 /
+     vol_dn12 in billions, distrib=true when down-week average volume
+     exceeds up-week average volume (distribution).
+  3. Relative strength (Mansfield): ticker/SPY weekly ratio, rs26w =
+     26-week change of the ratio, rs_vs_avg52 = ratio vs its own
+     52-week average (the zero line). Benchmark SPY unless stated.
+     For VOO the ratio is near-flat by construction (VOO tracks SPY).
+  4. Base: base_weeks = consecutive weeks back from the latest close
+     during which the weekly close stayed within +/-5% of the 30-week
+     MA (basing around the average; 0 = not basing); base_range =
+     (max-min) weekly close over those base weeks, % of the min.
+  5. Breadth / market context: mkt_spy_stage = SPY's own simplified
+     stage (same price-vs-MA + slope rules), mkt_spy_slope10, and
+     breadth = share of the tickers in this run above their 30-week
+     MA (narrow breadth proxy over the checked tickers only).
+
 Usage:
   python3 check_uptrend.py [--tickers VOO QQQ] [--state PATH]
+      [--asof YYYY-MM-DD]
 Prints one line per ticker: SIGNAL | KNIFE-BUY | KNIFE | QUIET, with
-close, 30-week MA, volume ratio and the knife legs. A PROVISIONAL tag
-means the latest Friday price is missing — no alert, no state change.
-A week can fire both SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY
-and reclaim=true is printed. Verdict precedence: KNIFE-BUY > KNIFE >
-SIGNAL > QUIET.
+close, 30-week MA, volume ratio and the knife legs, plus the five
+Weinstein inputs above. A PROVISIONAL tag means the latest Friday
+price is missing — no alert, no state change. A week can fire both
+SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY and reclaim=true is
+printed. Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET.
+--asof evaluates as of that US Eastern date (historical reruns only);
+the latest completed week on/before that date is used. Default is
+today (US Eastern).
 Exit 0 when the check ran; exit 1 when the data fetch failed (state
 untouched — never alert on stale data).
 State: JSON at --state (default ~/.cache/alert-stocks-uptrend/state.json),
@@ -69,6 +96,8 @@ import pandas as pd
 import yfinance as yf
 
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-stocks-uptrend/state.json")
+RS_BENCHMARK = "SPY"
+BASE_BAND = 0.05  # weekly close within +/-5% of the 30-week MA = basing
 
 
 def load_daily(ticker, period="3y"):
@@ -108,12 +137,21 @@ def loc_series(close_raw, high, low):
     return ((close_raw - low) / rng.replace(0, np.nan)).fillna(0.5)
 
 
-def check_ticker(ticker, state, vix_w, dxy_w):
+def fmt_pct(x):
+    """Signed percent, or n/d when the value is missing."""
+    try:
+        if x is None or (isinstance(x, float) and np.isnan(x)):
+            return "n/d"
+    except TypeError:
+        return "n/d"
+    return f"{x:+.2%}"
+
+
+def check_ticker(ticker, state, vix_w, dxy_w, spy_daily, today):
     daily = load_daily(ticker)
     w = weekly(daily)
     # Only completed weeks: a week labelled by a Friday counts once that
     # Friday is past. (Run on Friday itself still sees the prior week.)
-    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5))).date()  # US Eastern date: Bangkok Saturday is still US Friday
     w = w[w.index.date < today]
     if len(w) < 55:  # 52w high + 30w MA + 12w volume average + 1 prior week
         raise RuntimeError(f"not enough weekly bars for {ticker}: {len(w)}")
@@ -125,6 +163,50 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     slope10 = float(slope10_s.iloc[-1])
     vol_avg12 = float(volume.iloc[-13:-1].mean())
     vol_ratio = float(volume.iloc[-1] / vol_avg12)
+
+    # --- Weinstein input 2: volume signature, last 12 weeks -----------
+    # (stage_check.py definition: up weeks vs down weeks by weekly close
+    # direction; distribution = down-week average volume above up-week.)
+    recent = w.tail(13)
+    chg = recent["close"].pct_change().dropna()
+    vols = recent["volume"].iloc[1:]
+    up_vol = float(vols[chg > 0].mean()) / 1e9 if (chg > 0).any() else 0.0
+    dn_vol = float(vols[chg < 0].mean()) / 1e9 if (chg < 0).any() else 0.0
+    distrib = dn_vol > up_vol
+
+    # --- Weinstein input 3: Mansfield RS vs SPY ------------------------
+    # Ratio ticker/SPY (weekly closes), 26-week change + position vs its
+    # own 52-week average. Degrades to n/d if the benchmark fetch failed.
+    rs26w = float("nan")
+    rs_vs_avg52 = float("nan")
+    if spy_daily is not None:
+        try:
+            ratio = (daily["Adj Close"] / spy_daily["Adj Close"]).dropna()
+            rs_w = ratio.resample("W-FRI").last().dropna()
+            rs_w = rs_w[rs_w.index <= w.index[-1]]
+            if len(rs_w) >= 53:
+                rs_now = float(rs_w.iloc[-1])
+                rs26w = rs_now / float(rs_w.iloc[-27]) - 1
+                rs_vs_avg52 = rs_now / float(rs_w.tail(52).mean()) - 1
+        except Exception as e:
+            print(f"WARNING: RS for {ticker} unavailable: {e}",
+                  file=sys.stderr)
+
+    # --- Weinstein input 4: base ---------------------------------------
+    # Consecutive weeks back from the latest close inside +/-5% of the
+    # 30-week MA, and the (max-min) weekly-close range over those weeks.
+    within = (close / ma30 - 1).abs() <= BASE_BAND
+    base_weeks = 0
+    for v in reversed(within.tolist()):
+        if bool(v):
+            base_weeks += 1
+        else:
+            break
+    if base_weeks >= 2:
+        seg = close.iloc[-base_weeks:]
+        base_range = float(seg.max() / seg.min() - 1)
+    else:
+        base_range = 0.0
 
     # Knife gate (round 3): drawdown <= -10% from trailing 52w high, OR
     # close below a falling 30-week MA.
@@ -166,6 +248,7 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     prev_close = float(close.iloc[-2])
     prev_ma = float(ma30.iloc[-2])
     week = w.index[-1].date().isoformat()
+    vs_ma = last_close / last_ma - 1
 
     reclaim = last_close > last_ma and prev_close <= prev_ma
     knife_buy = knife and vix_fade and loc >= 0.67 and dxy_below
@@ -191,14 +274,17 @@ def check_ticker(ticker, state, vix_w, dxy_w):
     # Knife episode tracking: one KNIFE alert per episode. The episode
     # starts the first week the gate turns true and ends when it turns
     # false. A knife-buy inside an open episode reports KNIFE-BUY.
-    # PROVISIONAL week: Yahoo has a row for the latest day (volume) but
-    # no price yet (Close NaN) — e.g. Saturday morning before Friday's
-    # bar is published. The weekly bar then silently reuses the prior
-    # day's close, so the week must never fire an alert or touch state.
-    # Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes ($672.16)
-    # while Dec 4 Close was NaN. A holiday Friday has no row at all, so
-    # this only triggers on a missing price, not on a holiday.
-    provisional = bool(pd.isna(daily["Close"].iloc[-1]) and daily.index[-1].weekday() == 4)
+    # PROVISIONAL week: Yahoo has a row for the latest Friday (volume)
+    # but no price yet (Close NaN) — e.g. Saturday morning before
+    # Friday's bar is published. The weekly bar then silently reuses the
+    # prior day's close, so the week must never fire an alert or touch
+    # state. Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes
+    # ($672.16) while Dec 4 Close was NaN. A holiday Friday has no row
+    # at all, so this only triggers on a missing price, not a holiday.
+    friday = w.index[-1]
+    friday_rows = daily[daily.index.date == friday.date()]
+    provisional = bool(len(friday_rows)
+                       and pd.isna(friday_rows["Close"].iloc[-1]))
     is_new_knife = knife and tstate.get("knife_start_week") is None
     # A reclaim inside a knife is a fade (round 7: O1 26.7% gated vs
     # 50.4% ungated) — it is not a signal and is not recorded. Outside
@@ -211,35 +297,66 @@ def check_ticker(ticker, state, vix_w, dxy_w):
         verdict = "KNIFE"
     elif reclaim and not knife and prev_signal_week != week:
         verdict = "SIGNAL"
-    line = (f"{ticker} {week} close_adj={last_close:.2f} close_raw={float(close_raw.iloc[-1]):.2f} ma30={last_ma:.2f} "
-            f"slope10={slope10:+.1%} vol_ratio={vol_ratio:.2f} "
-            f"stage={stage} vix={vix_now:.2f} vix_prev={vix_prev:.2f} "
-            f"loc={loc:.2f} dxy_spread={dxy_spread:+.2%} dd={dd_last:+.2%} "
-            f"knife={knife} knife_dd={knife_dd} knife_ma={knife_ma} "
-            f"reclaim={reclaim} action={action} {verdict}")
-    if provisional:
-        print(line + " PROVISIONAL (latest Friday price not published yet)")
-        return "QUIET"
-    if knife:
-        tstate["knife_start_week"] = tstate.get("knife_start_week") or week
-    else:
-        tstate["knife_start_week"] = None
-    if reclaim and not knife:
-        tstate["last_signal_week"] = week
-    if verdict == "KNIFE-BUY":
-        tstate["last_knife_week"] = week
-    tstate["last_stage"] = stage
-    tstate["last_week"] = week
-    state[ticker] = tstate
-    print(line)
-    return verdict
+    return {
+        "ticker": ticker, "week": week, "last_close": last_close,
+        "last_ma": last_ma, "vs_ma": vs_ma, "slope10": slope10,
+        "vol_ratio": vol_ratio, "vol_up12": up_vol, "vol_dn12": dn_vol,
+        "distrib": distrib, "rs26w": rs26w, "rs_vs_avg52": rs_vs_avg52,
+        "base_weeks": base_weeks, "base_range": base_range,
+        "stage": stage, "vix_now": vix_now, "vix_prev": vix_prev,
+        "loc": loc, "dxy_spread": dxy_spread, "dd": dd_last,
+        "knife": knife, "knife_dd": knife_dd, "knife_ma": knife_ma,
+        "reclaim": reclaim, "knife_buy": knife_buy, "action": action,
+        "verdict": verdict, "above": above, "provisional": provisional,
+        "is_new_knife": is_new_knife,
+        "close_raw_last": float(close_raw.iloc[-1]),
+    }
+
+
+def market_context(spy_daily):
+    """Weinstein input 5 (market layer): SPY's own simplified stage and
+    MA slope, from the same weekly definitions. Returns (stage, slope)
+    or (None, None) when the benchmark fetch failed."""
+    if spy_daily is None:
+        return None, None
+    try:
+        w = weekly(spy_daily)
+        close = w["close"]
+        ma30 = close.rolling(30).mean()
+        slope10 = float((ma30 / ma30.shift(10) - 1).iloc[-1])
+        above = float(close.iloc[-1]) > float(ma30.iloc[-1])
+        if above and slope10 > 0:
+            stage = "stage-2"
+        elif not above and slope10 < 0:
+            stage = "stage-4"
+        else:
+            stage = "transition"
+        return stage, slope10
+    except Exception as e:
+        print(f"WARNING: market context unavailable: {e}", file=sys.stderr)
+        return None, None
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tickers", nargs="+", default=["VOO", "QQQ"])
     ap.add_argument("--state", default=DEFAULT_STATE)
+    ap.add_argument("--asof", default=None,
+                    help="evaluate as of this US Eastern date "
+                         "(YYYY-MM-DD); historical reruns only")
     args = ap.parse_args()
+
+    if args.asof:
+        try:
+            today = datetime.date.fromisoformat(args.asof)
+        except ValueError:
+            print(f"ERROR: --asof must be YYYY-MM-DD, got {args.asof}",
+                  file=sys.stderr)
+            return 1
+    else:
+        # US Eastern date: Bangkok Saturday is still US Friday
+        today = datetime.datetime.now(
+            datetime.timezone(datetime.timedelta(hours=-5))).date()
 
     try:
         state = {}
@@ -253,14 +370,63 @@ def main():
     try:
         vix_w = weekly_close("^VIX")
         dxy_w = weekly_close("DX-Y.NYB")
-        for ticker in args.tickers:
-            check_ticker(ticker, state, vix_w, dxy_w)
+        try:
+            spy_daily = load_daily(RS_BENCHMARK)
+        except Exception as e:
+            print(f"WARNING: benchmark {RS_BENCHMARK} fetch failed: {e}; "
+                  "RS and market context print n/d", file=sys.stderr)
+            spy_daily = None
+        mkt_stage, mkt_slope = market_context(spy_daily)
+        results = [check_ticker(t, state, vix_w, dxy_w, spy_daily, today)
+                   for t in args.tickers]
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
+    # Breadth (input 5): share of the checked tickers above their 30w MA.
+    n_above = sum(1 for r in results if r["above"])
+    breadth = f"{n_above}/{len(results)}"
+
+    for r in results:
+        tstate = state.get(r["ticker"], {})
+        line = (f"{r['ticker']} {r['week']} close_adj={r['last_close']:.2f} "
+                f"close_raw={r['close_raw_last']:.2f} ma30={r['last_ma']:.2f} "
+                f"vs_ma={fmt_pct(r['vs_ma'])} slope10={fmt_pct(r['slope10'])} "
+                f"vol_ratio={r['vol_ratio']:.2f} "
+                f"vol_up12={r['vol_up12']:.2f}B vol_dn12={r['vol_dn12']:.2f}B "
+                f"distrib={r['distrib']} "
+                f"rs_bench={RS_BENCHMARK} rs26w={fmt_pct(r['rs26w'])} "
+                f"rs_vs_avg52={fmt_pct(r['rs_vs_avg52'])} "
+                f"base_weeks={r['base_weeks']} "
+                f"base_range={fmt_pct(r['base_range'])} "
+                f"mkt_spy_stage={mkt_stage or 'n/d'} "
+                f"mkt_spy_slope10={fmt_pct(mkt_slope)} "
+                f"breadth={breadth} "
+                f"stage={r['stage']} vix={r['vix_now']:.2f} "
+                f"vix_prev={r['vix_prev']:.2f} loc={r['loc']:.2f} "
+                f"dxy_spread={fmt_pct(r['dxy_spread'])} dd={fmt_pct(r['dd'])} "
+                f"knife={r['knife']} knife_dd={r['knife_dd']} "
+                f"knife_ma={r['knife_ma']} reclaim={r['reclaim']} "
+                f"action={r['action']} {r['verdict']}")
+        if r["provisional"]:
+            print(line + " PROVISIONAL (latest Friday price not published yet)")
+            continue
+        if r["knife"]:
+            tstate["knife_start_week"] = (tstate.get("knife_start_week")
+                                          or r["week"])
+        else:
+            tstate["knife_start_week"] = None
+        if r["reclaim"] and not r["knife"]:
+            tstate["last_signal_week"] = r["week"]
+        if r["verdict"] == "KNIFE-BUY":
+            tstate["last_knife_week"] = r["week"]
+        tstate["last_stage"] = r["stage"]
+        tstate["last_week"] = r["week"]
+        state[r["ticker"]] = tstate
+        print(line)
+
     try:
-        os.makedirs(os.path.dirname(args.state), exist_ok=True)
+        os.makedirs(os.path.dirname(args.state) or ".", exist_ok=True)
         with open(args.state, "w") as f:
             json.dump(state, f, indent=2)
     except OSError as e:
