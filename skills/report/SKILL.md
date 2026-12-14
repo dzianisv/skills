@@ -8,7 +8,9 @@ render a table
 simple english                                                                                                                                      
 what is done                                                                                                                                        
 what is not                                                                                                                                         
-why you didn't complete task when have a full power, including browser use tools and bash 
+why you didn't complete task when have a full power, including browser use tools and bash
+
+- When the user says a report is not clear, the rewrite is a plain done / not-done list, not a shorter version of the same multi-section report. (2026-12-14: a detailed per-gap closing report drew "It is not clear"; the plain list was what landed.)
 
 <structure>
 1. Short 3-5-sentence recap: what was done, what are not, next steps;
