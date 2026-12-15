@@ -81,7 +81,6 @@ CLI tools, secret management, messaging, and deploy helpers.
 | [`vercel-lfs`](skills/vercel-lfs) | Deploy a site with Git LFS assets (videos, images) to Vercel without serving 15-byte pointer files. | `npx -y skills add dzianisv/skills -s vercel-lfs -g` |
 | [`git-worktree`](skills/git-worktree) | Create a git worktree for isolated branch work by symlinking node_modules and .env files from the main repo — no reinstall. | `npx -y skills add dzianisv/skills -s git-worktree -g` |
 | [`mermaid2excalidraw`](skills/mermaid2excalidraw) | Convert Mermaid diagrams (sequenceDiagram, flowchart, graph) into native Excalidraw elements (rectangles, arrows, text) and merge them into an existing `.excalidraw` file. | `npx -y skills add dzianisv/skills -s mermaid2excalidraw -g` |
-| [`macro-panel`](skills/macro-panel) | Convene the macro-economist panel — run a market, asset, or portfolio question through multiple thinker-lenses at once and surface their AGREEMENT and DISAGREEMENT instead of one view. | `npx -y skills add dzianisv/skills -s macro-panel -g` |
 | [`secretsmctl`](skills/secretsmctl) | Fetch one Bitwarden Secrets Manager secret on demand for an agent, scoped to its own project, and copy password-manager items into SM projects. | `npx -y skills add dzianisv/skills -s secretsmctl -g` |
 
 ### Mobile Development
@@ -119,8 +118,10 @@ Founder materials for raising capital: pitch decks and investor narratives.
 | [`opencode`](skills/opencode) | Control a remote or local OpenCode server via opencode-cli (or its REST API directly). | `npx -y skills add dzianisv/skills -s opencode -g` |
 | [`overflow`](skills/overflow) |  | `npx -y skills add dzianisv/skills -s overflow -g` |
 | [`report`](skills/report) | Produce a 1-minute visual ops/session report as an HTML artifact: status banner, root-cause table, one flow diagram, shipped/open tables, and a session work log with PR links and live-verified statuses. | `npx -y skills add dzianisv/skills -s report -g` |
-| [`stocks-advisor-fast`](skills/stocks-advisor-fast) | Analyse assets using fundamental, technical, smart-money and narrative — fast Buy/Hold/Sell table. | `npx -y skills add dzianisv/skills -s stocks-advisor-fast -g` |
 | [`job-search`](skills/job-search) | Run a Staff SWE job search toward a $600k TC target: triage recruiter mail daily, track contacts and applications, draft adapted CVs, report daily with a roadmap chart instead of text. | `npx -y skills add dzianisv/skills -s job-search -g` |
+
+
+> Financial-analyst and crypto skills (alert-*, analyst-*, stocks-report, smart-money-signals, crypto-portfolio-sentry, macro-panel, stocks-advisor-fast, etc.) moved to **dzianisv/backtest** `.agents/skills/` — install from there, not here.
 
 <!-- SKILLS:END -->
 
