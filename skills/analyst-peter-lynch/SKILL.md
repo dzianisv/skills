@@ -2,6 +2,10 @@
 
 This repo copy IS the canonical skill (dzianisv/skills, `skills/analyst-peter-lynch/`). It is self-contained: the framework and per-category checklists live in `references/lynch-framework.md`, the portfolio data routes in `references/portfolio-sources.md`. The slim copy in the workspace custom-skills folder points here and must never contradict this one.
 
+## The user's portfolio
+
+When the question is about the user's own holdings ("my portfolio", "should I trim X", "what if I sell X and buy Y"), read the holdings from the portfolio source configured in the private (non-repo) copy of `references/portfolio-sources.md` before answering, rather than asking the user for them. Run each equity holding through the procedure below, take quantity and cost basis from that source for P&L, confirm today's price before a verdict, and never write a spreadsheet ID, position size, or cost basis into this repo.
+
 ## How verdicts are reached
 
 A verdict on a name comes from working the book's procedure for that name, as distilled in `references/lynch-framework.md`: classify it into one of Lynch's six categories, run that category's checklist and the story test (the two-minute drill), and let the checklist's own buy and sell criteria produce the call. That procedure is the whole method — a verdict that did not pass through it is not this skill's verdict.
