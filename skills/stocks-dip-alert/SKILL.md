@@ -123,3 +123,25 @@ Never put the user's net worth, portfolio total, holding $ amounts, holding %, s
 ## Done when
 
 The dip alert is done when every watchlist ticker was checked against its 52-week high, every crossing row carries its notify decision (NOTIFY with the BUY / SELL / TRIM verdict, or NO with the HOLD / DON'T ADD / WAIT verdict), the FPE / PEG table covers every watchlist row with one verdict and one entry price per row, and a notification went out only when an action fired. Check: re-read the run file; any crossing without a written notify decision, or any alert sent on a HOLD verdict, means the run is not done. Every DON'T ADD names its trigger in the cell. Max pain agrees with the report's pull on the same expiry and open-interest date; a disagreement is a computation bug to fix before delivery, never two numbers delivered side by side.
+
+<!-- Merged from local copy Dec 16, 2026 reconciliation: sections below existed only locally. -->
+
+## Main rule — no statement without proof (Dec 12, 2026, Den)
+
+Every statement carries its source and date. Every conclusion and every piece of advice carries a backtest with historical data AND a reference to the book or strategy it comes from. A BUY / STRONG BUY alert requires the entry level to be backtested. An unbacktested level (straddle low, put wall, drawdown tranche) is watch-only: the run records the level and the missing backtest, never notifies a BUY on it. Levels Den never set are never presented as his decisions.
+
+## Backtest — straddle-low proxy + fixed -15% (Dec 12, 2026, run once, cited by runs)
+
+Script + results: `hidden_files/straddle-proxy-backtest.py`, `hidden_files/straddle-proxy-backtest-2026-12-12.json`. 12 tickers, 2016–2026, horizons 21/42/63 trading days, 5 bps cost, IS < 2022, OOS ≥ 2022 (OOS is headline). Historical options chains are paid data — the straddle was tested as a realized-vol proxy (0.8 × 30d realized vol × sqrt(T)), NOT actual option prices.
+
+- **Straddle proxy: INCONCLUSIVE, no clear edge.** OOS mean beats buying on a random day (+3.09% vs +2.63% at 21d, +7.51% vs +5.49% at 42d, +9.53% vs +8.45% at 63d), but OOS median and win rate are WORSE than random at every horizon (median +2.07% vs +2.31%, +4.0% vs +4.52%, +6.34% vs +6.62%; win 60.3% vs 62.6%, 63.8% vs 66.7%, 65.7% vs 69.7%). The mean edge is a few big winners, not the typical trade. Does NOT prove the straddle-low entry works.
+- **Fixed -15% drawdown entry: FAIL out-of-sample.** OOS worse than buying on a random day on every horizon and every metric (42d: mean +2.97% vs +5.49%, median +2.09% vs +4.52%, win 56.0% vs 66.7%). A -15% cross is not a buy signal on its own.
+- Consequence: straddle-low and drawdown levels stay watch-only. No BUY alert rests on them until a PASS backtest exists. Re-run the backtest only if the entry rule changes — never every run.
+
+## Suite 1 update (Dec 12, 2026, backtests/options-flow, 30 high-volume names, OOS ≥ 2022, bootstrap confidence vs random timing)
+
+Drawdown −20% and −25% tiers PASS at 21/42/63d (P=1.00, median beats random timing). −15% tier PASS at 63d only (P=1.00), INCONCLUSIVE at 21d (P=0.51) and 42d (P=0.93). Straddle-low proxy PASS at 42d only (P=0.96), INCONCLUSIVE at 21d (P=0.72) and 63d (P=0.86). Unusual options flow UNTESTABLE (paid data). The Dec 12 pooled −15% FAIL (12 growth-heavy names) stands for its universe and rule. Consequence: a BUY alert may rest on a −20%/−25% drawdown level (pooled PASS — check the suite README per-ticker table first, confidence varies by name); −15% crossings and straddle-low entries stay watch-only.
+
+## Chain check: node-local vs chain-wide (Nov 21, 2026, user)
+
+Every dip look classifies the fall on the AI chain graph (`analyst-hedgefund` skill, `references/ai-chain-graph.md`): **node-local** (this company's own shock — a CEO exit, a single downgrade wave — while its payers and the chain's earnings streams are intact) or **chain-wide** (a node-break signal from the graph has fired: a hyperscaler capex cut, a guarantee/backstop event, a lab deal restructured, a CoreWeave credit event, TSMC monthly revenue rolling over). A chain-wide break is knife conditions: no BUY verdict at any level, for any name downstream of the break, until the deep dive re-runs on the new facts. A node-local fall with the chain intact lets the look proceed on the name's own tests. The classification and the evidence for it are stated in the alert, one line.
