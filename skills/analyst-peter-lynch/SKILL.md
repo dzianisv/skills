@@ -68,3 +68,9 @@ Run this checklist before any report, card, or chat answer carrying Lynch number
 - [ ] TLDR shape: Line 1 — Lynch: Fair (PEG 1.0) · Exit (PEG 2.0). Line 2 — Options: Enter · Exit with the chance by the chain's expiry. No "enter at fair value" text, no black-background block.
 - [ ] No personal data on the card: no his trades, sales, realized gains/losses, cost basis, or share counts — grep before reporting done.
 - [ ] Verified against the run files and a 390px mobile capture before saying done. A failed or missing analyst block caps the verdict at HOLD/WAIT and is named in the run notes — a BUY never rests on a missing signal.
+
+<!-- Merged from local copy Dec 16, 2026 reconciliation: sections below existed only locally. -->
+
+## Main rule — no statement without proof (Dec 12, 2026, Den)
+
+Every statement carries its source and date. Every verdict carries the book's procedure above AND a backtest with historical data behind the level or trigger it rests on. A verdict, level, allocation, pick or plan with no backtest and no book reference is watch-only, never delivered as a decision. Levels Den never set are never presented as his decisions.
