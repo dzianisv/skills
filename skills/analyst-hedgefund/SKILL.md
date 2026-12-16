@@ -133,6 +133,12 @@ Before delivering, criticise the analysis as Peter Lynch would, in writing, and 
 
 The stocks-report now calls this skill's filings view through its Filings subagent (Form 4 / PTR / OGE / 13F, plus the real-P/E check where flagged) — Dec 1, 2026. The full deep dive still runs standalone, on demand or on trigger, and its verdict is delivered in chat, not inside the report; the report takes only the filings view from this skill, never a second Lynch verdict.
 
+
+## Critic rules (Dec 16, 2026)
+
+- **A newly filed report is read for its balance sheet; a data vendor's n/d is not a gap.** On Dec 16 the Lynch metrics carried Jul 31 net cash / net debt and Jul 31 inventory growth for two names whose new filings had landed on Dec 9 (a 10-Q for the quarter ended Oct 25, and fiscal-Q4 earnings for the year ended Nov 1), because the Yahoo statement pull had not picked the new balance sheets up. When a 10-Q, 10-K or earnings release has filed since the last run, net cash/(debt), share count and inventories come from that filing (accession number or release date named); "n/d in the Yahoo pull" is only acceptable with the filing line named as pending and the verdict marked provisional on that input.
+- **Foreign-issuer insider prices state currency, unit and the ADS conversion, or the price is omitted.** Dec 16 printed insider buys "at $70.14" beside a $317 ADS price with no currency, no common-share unit and no ADS ratio, so a reader could not tell whether insiders bought at a quarter of the market price. Print "common shares, <currency> <price>, = <converted> per ADS at <ratio> common per ADS", or drop the price and keep count and date.
+
 ## Done when
 
 A deep dive is done when the Delivery gate passes: summary table, numbers on every verdict, one verdict plus entry price per stock, smart-money line, options-flow line, Filings tab with timeline chart, and every chart the dive owes built or marked unavailable with the reason and when it becomes available, with the Lynch critique written and addressed. Check: run the Delivery gate line by line; any missing line means the analysis is not delivered.

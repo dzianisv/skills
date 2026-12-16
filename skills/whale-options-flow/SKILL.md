@@ -84,6 +84,13 @@ description: Track whale / large options flow for a ticker: how much call and pu
 
 - Say when the chain is too thin or too stale to support a level and offer the next expiry with a fuller chain instead.
 
+
+## Critic rules (Dec 16, 2026)
+
+- **The report prints the primary estimator's chance, not the lognormal cross-check.** On Dec 16 the options file's primary local-slope / central-difference chances above each straddle low were 72.0–86.4%, but the report printed the lognormal cross-check (~79%) for every ticker, and printed VOO above its tranche as ~97% (lognormal) while the primary estimate was 81.4% and the options file had flagged the >15-point disagreement. Rule: the consolidated table and TLDR copy the primary estimator's number; when primary and lognormal differ by more than 5 points, print both as a range and name the disagreement. The lognormal figure alone is never the headline chance.
+- **A chance above the straddle low is arithmetic, not evidence.** By construction the lognormal chance of finishing above (spot − straddle) is about 79% for almost any stock, so five tickers printing "≈79%" says nothing about any of them. Never present that number as support for an entry; the entry case rests on the level itself (distance below spot, walls, valuation), and if the chance is printed it is labelled "by construction ≈79%".
+- **Convert the level to the chain's share class before looking up its chance.** When the held class and the liquid chain class differ (Alphabet: GOOG held, GOOGL chain), a trim or entry level stated in the held class is converted with the same-day class spread (held level + spread) and the chance is read at the converted level; both levels print. Dec 16: the options file correctly read the GOOG trims at the GOOGL-equivalent levels, but the report quoted the chances at the unconverted GOOGL strikes — same "<1%" conclusion that day, wrong level, and on a closer day it would change the answer.
+
 ## Done when
 
 The options check is done when it names the chain date and time, the expiry, the underlying price and the source beside every number, states the estimator used and the method note, reports one call wall, one put wall and one max pain from open interest with the share class named, and gives one line per stock naming the ceiling and the floor the chain implies. Check: re-read the options check; any level without its chain date, estimator, or share class means the check is not done. Max pain is computed with the exact formula in this skill — each call pays the price above its strike, each put pays the strike above the price — and agrees with the other run's pull on the same expiry and open-interest date.
