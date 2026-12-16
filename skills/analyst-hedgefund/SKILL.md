@@ -142,3 +142,9 @@ The stocks-report now calls this skill's filings view through its Filings subage
 ## Done when
 
 A deep dive is done when the Delivery gate passes: summary table, numbers on every verdict, one verdict plus entry price per stock, smart-money line, options-flow line, Filings tab with timeline chart, and every chart the dive owes built or marked unavailable with the reason and when it becomes available, with the Lynch critique written and addressed. Check: run the Delivery gate line by line; any missing line means the analysis is not delivered.
+
+<!-- Merged from local copy Dec 16, 2026 reconciliation: sections below existed only locally. -->
+
+## Dependency chain check (Nov 21, 2026, user: build the chain, use it to see when something bad is happening)
+
+Before any deep-dive verdict, locate the name on the AI chain graph (`references/ai-chain-graph.md` in this skill — the canonical map of who earns from whom, the guarantee/backstop stack, and the contagion paths). Name in the brief: (1) who pays this company (its earnings stream, upstream), (2) who depends on it (downstream), (3) its financing-loop exposure — guarantees, backstops, vendor financing, debt-funded customers. Then check the graph's six node-break watch signals against the newest filings and prints. A break upstream of the name (a payer cutting capex, a guaranteed customer restructuring) caps the verdict at HOLD until the propagation is priced; a called guarantee or backstop on the name itself is a thesis break, not a dip. Refresh the graph's amounts from the newest 10-Qs whenever a brief touches a node — amounts carry their provenance (FILED / REPORTED) and date, and a stale amount is never silently reused.
