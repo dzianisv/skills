@@ -307,3 +307,35 @@ Run this checklist before any report, card, or chat answer carrying numbers from
 - [ ] Knife state printed per row (KNIFE / KNIFE-BUY / no knife with drawdown %) and the VXUS/VTV/SCHD knife check line present. A KNIFE row is named in the TLDR in plain words.
 - [ ] One synthesis only: holder action and non-holder action are stated; Lynch/Weinstein/options conflicts are resolved by the parent, not printed as competing verdicts.
 - [ ] Every headline figure has source + as-of + basis in the manifest; unresolved additive/double-count figures are removed or explicitly marked unresolved, never summed into a headline.
+
+<!-- Merged from local copy Dec 16, 2026 reconciliation: sections below existed only locally. -->
+
+## Main rule — no statement without proof (Dec 12, 2026, Den)
+
+No bullshit statements and conclusions without proofs. Every statement carries its source and date. Every conclusion and every piece of advice carries a backtest with historical data AND a reference to the book or strategy it comes from. A verdict, level, allocation, pick, or plan with no backtest and no book reference is not delivered — it is watch-only. A number checked with the wrong method is not a verification: stages come from the canonical script, never from a re-derived shortcut. This rule outranks every other rule in this skill.
+
+## Triple validation (Dec 12, 2026, Den)
+
+No report is delivered until three passes are recorded in the report file. Pass 1 — the run's own checks: every number re-read from its source file, row by row against the column list, delivery gate met. Pass 2 — independent re-pull: prices from a second vendor, stages from the canonical script, PEGs recomputed from filed EPS; every disagreement reconciled in writing. Pass 3 — fresh-eyes read: the Lynch critique plus a verdict-by-verdict check against the bands and every fact for source + date. A pass that finds an error restarts the count from Pass 1. If a delivered result violates the main rule, the skill is updated to close the gap and the run is repeated until it passes.
+
+Record: all three passes are written into the report file by name (Pass 1, Pass 2, Pass 3) with the corrections each one applied. A pass claimed in the run note but absent from the file is not done. Pass 3 also checks attribution and carried flags: (a) every "standing order / Den's decision" claim is verified against Den's Dec 12 correction — Den set NO levels; the AVGO $300/$320 tranches, the NVDA $185/$190/$195 ladder, and the TSM/GOOG triggers are Muse's advice, never Den's decisions; a "standing order" with unconfirmed placement is stated as UNCONFIRMED. (b) Cyclical flags come from the cyclical-watch state file (QoQ filed figures), never re-derived from yfinance YoY — a fired break signal is carried as fired; a run never resets the count. (c) A fill price is stated only with a fill confirmation; otherwise the reference close is given with "fill unconfirmed".
+
+## No decision without a backtest (Dec 12, 2026, Den)
+
+No BUY / TRIM / SELL verdict may rest on an unbacktested level or rule. A level, a trigger, or a combination (straddle low, put wall, dip level, the two-leg STRONG BUY filter) with no backtest and no historical data behind it is watch-only — it may be printed as a reference price, never as the basis of a decision. The Dec 18 straddle-low entry has no backtest; the only backtest on record is the dip-duration backtest (Dec 11, 2026), which found most dips are whipsaws (median 3–8 days). Until a level is backtested, every verdict that would use it is WAIT / HOLD with the missing backtest named.
+
+## Backtest — straddle-low proxy + fixed -15% (Dec 12, 2026, run once, cited by runs)
+
+Script + results: `hidden_files/straddle-proxy-backtest.py`, `hidden_files/straddle-proxy-backtest-2026-12-12.json` (goal folder). 12 tickers, 2016–2026, horizons 21/42/63 trading days, 5 bps cost, IS < 2022, OOS ≥ 2022. Historical options chains are paid data — the straddle was tested as a realized-vol proxy, NOT actual option prices. **Straddle proxy: INCONCLUSIVE** — OOS mean beats random-day buying but OOS median and win rate are worse at every horizon. **Fixed -15% drawdown: FAIL out-of-sample** — worse than random-day buying on every horizon and metric (42d OOS: mean +2.97% vs +5.49%, win 56.0% vs 66.7%). Both levels stay watch-only. Re-run only if the entry rule changes — never every run.
+
+## Suite 1 update (Dec 12, 2026, backtests/options-flow, 30 high-volume names, OOS ≥ 2022, bootstrap confidence vs random timing)
+
+Drawdown −20% and −25% tiers PASS at 21/42/63d (P=1.00, median beats random timing). −15% tier PASS at 63d only (P=1.00), INCONCLUSIVE at 21d (P=0.51) and 42d (P=0.93). Straddle-low proxy PASS at 42d only (P=0.96), INCONCLUSIVE at 21d (P=0.72) and 63d (P=0.86). Unusual options flow UNTESTABLE (paid data). Consequence for this report: the −20%/−25% levels now carry a PASS; −15% levels and straddle-low entries stay watch-only (except −15% at 63d). The AVGO $320 level is not a −20%/−25% tier — its BUY still waits for a PASS.
+
+## Suite 2 update (Dec 12, 2026, backtests/peter-lynch-fundamentals, 30 high-volume names, OOS ≥ 2022, bootstrap confidence vs random timing)
+
+Trailing-PEG proxy < 1.0 FAILS at all horizons, OOS and IS (21d P=0.07, 42d P=0.24, 63d P=0.03; medians at or below random timing). NVDA worst of the big names at 42d (+1.39% vs +6.10% random, P=0.05). Only CRM clears P ≥ 0.95 (weak benchmark). Consequence: PEG cheapness alone is never a buy basis. The PEG column is information; a failed cheap test blocks an add, a passed one never justifies one. A BUY must rest on a backtested signal or new filed evidence.
+
+## Suite 3 update (Dec 12, 2026, backtests/weinstein-technical, 30 high-volume names, OOS ≥ 2022, bootstrap confidence vs random timing; CORRECTED run, commits cacf8512 + 69f548c6)
+
+The first run had a 1-day look-ahead (entry priced at the Friday close that completes the cross) and dropped the volume, RS, and market filters. Fixed run, price-only rule at the next trading day's close: stage-2 entry INCONCLUSIVE at all horizons OOS — 21d +1.15% vs +1.14% random, P=0.53 (was FAIL at P=0.25; flips on a knife edge, median edge 0.01pp, not an improvement); 42d +2.77% vs +2.36%, P=0.68; 63d +4.44% vs +3.64%, P=0.79. Full-rule variant (cross + volume confirmation + RS vs SPY + SPY market layer): 42d +14.78% vs +2.36%, P=1.00 and 63d +16.60% vs +3.64%, P=0.99, but n=13 OOS blocks PASS — INCONCLUSIVE, and in-sample is weaker (42d P=0.51), so the OOS edge at this n is noise. Base entries (≥4 weeks below the MA) beat random OOS at every horizon (63d +11.27% vs +3.64%); dip entries (1–3 weeks) lag. The exit leg: first weekly close below the 30-week MA gives median realized −1.53% vs +3.96% holding to 63d OOS — negative for 26 of 30 tickers. Consequence: stage is context and a filter, never an entry signal on its own. The first-close-below-MA30 exit is a whipsaw, never a sell trigger.
