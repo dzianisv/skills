@@ -13,6 +13,25 @@ Build a watchlist from the union of what four smart-money sources buy. Analyse e
 
 Never put the user's net worth, portfolio total, holding $ amounts, holding %, share counts, or cost basis in this file. No user-specific numbers at all, not even as examples. The user's own numbers live only in private memory and in the private report, never in this repo. Sizing is always expressed as % of the user's portfolio, with the $ / share math done at run time from the user's private data, never written into the skill.
 
+
+## Suggestion only after proof — book or backtest (Dec 17, 2026)
+
+Before ANY investing suggestion (buy, sell, sizing schedule, deployment
+timing, ladder/DCA/lump, level, allocation), first show proof: either
+(a) a book — title + author + what the book actually says, chapter/section
+when known, never invented — or (b) a backtest — suite name + repo
+head/commit + OOS numbers + sample size.
+
+Exact parameters matter: a neighboring strategy tested (lump, split3,
+split6) does NOT prove a different exact schedule (e.g. a 50/17/17/17
+front-load). If the exact variant is untested, either run the backtest
+first and then suggest, or present it explicitly as unproven
+inference/watch-only, never as the recommendation. Sizing and drawdown
+preference stay labeled as the user's choice / analyst's choice, not proof.
+If book and backtest disagree, say so: the backtest decides
+deployment-timing claims; the book decides business-quality framing only
+where tested.
+
 ## Use the current price
 
 Always use the CURRENT price, the price the user just stated in chat, or the latest live price pulled in this run. Never use a stale close (e.g. the Nov 9, 2026 close) as today's price. If the user says "current price is $167", that is the price for the calculation, the % down, and the days-wiped-out lookback, use $167, not $178.67.
