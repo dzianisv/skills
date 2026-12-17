@@ -51,8 +51,8 @@ Autonomous agents for project management, task ownership, and backlog draining.
 | [`take-ownership-meta-agent`](skills/take-ownership-meta-agent) | Evaluate and improve the `take-ownership` skill from its REAL recent runs. | `npx -y skills add dzianisv/skills -s take-ownership-meta-agent -g` |
 | [`no-github-backlog`](skills/no-github-backlog) | Drain a GitHub issue backlog autonomously. | `npx -y skills add dzianisv/skills -s no-github-backlog -g` |
 | [`no-pr-backlog`](skills/no-pr-backlog) | Drain a GitHub pull-request backlog autonomously. | `npx -y skills add dzianisv/skills -s no-pr-backlog -g` |
-| [`dev-workflow`](skills/dev-workflow) | Run a development task end to end through claims, design, implementation, review, merge and live validation, delegating stage work to subagents. | `npx -y skills add dzianisv/skills -s dev-workflow -g` |
-| [`dev-workflow-supervisor`](skills/dev-workflow-supervisor) | Hourly project check: find stuck tasks, make sure each task has a live subagent, fix blockers yourself, verify what finished. | `npx -y skills add dzianisv/skills -s dev-workflow-supervisor -g` |
+| [`dev-workflow`](skills/dev-workflow) | Run a development task end to end: claim, context, design, implementation, review, merge, validation. | `npx -y skills add dzianisv/skills -s dev-workflow -g` |
+| [`dev-workflow-supervisor`](skills/dev-workflow-supervisor) | Project sweep: settle receipts, resolve blockers, keep every task staffed, verify finishes, report. | `npx -y skills add dzianisv/skills -s dev-workflow-supervisor -g` |
 
 ### Skill Engineering
 
@@ -60,7 +60,7 @@ Write, evaluate, and improve AI agent skills.
 
 | Skill | What it does | Install |
 |-------|--------------|---------|
-| [`write-skill`](skills/write-skill) | Write or improve any AI agent instruction surface — SKILL.md, AGENTS.md, CLAUDE.md, GOAL.md, dynamic workflow scripts, or any agent documentation. | `npx -y skills add dzianisv/skills -s write-skill -g` |
+| [`write-skill`](skills/write-skill) | Write or improve any AI agent instruction surface: SKILL.md, AGENTS.md, CLAUDE.md, GOAL.md, dynamic workflow scripts, or any agent documentation. | `npx -y skills add dzianisv/skills -s write-skill -g` |
 | [`write-agents-md`](skills/write-agents-md) | Write, compact, or deduplicate an AGENTS.md / CLAUDE.md project instruction file. | `npx -y skills add dzianisv/skills -s write-agents-md -g` |
 | [`hyperagent-eval-skill`](skills/hyperagent-eval-skill) | Measure and improve an existing SKILL.md by running it through a subagent eval loop — actor subagents execute the skill on frozen cases, a judge subagent scores against a rubric, you fix the prompt by general principle and repeat until scores plateau. | `npx -y skills add dzianisv/skills -s hyperagent-eval-skill -g` |
 | [`retrospective`](skills/retrospective) | Produce a short 3-5 sentence post-mortem when an AI agent's output was wrong or based on faulty verification. | `npx -y skills add dzianisv/skills -s retrospective -g` |
@@ -72,9 +72,8 @@ CLI tools, secret management, messaging, and deploy helpers.
 | Skill | What it does | Install |
 |-------|--------------|---------|
 | [`bitwarden-cli`](skills/bitwarden-cli) | Use when storing, retrieving, listing, or organizing secrets in Bitwarden using the bw CLI. | `npx -y skills add dzianisv/skills -s bitwarden-cli -g` |
-| [`secretsctl`](skills/secretsctl) | Fetch one Bitwarden Secrets Manager secret on demand for an agent, scoped to its own project, and copy password-manager items into SM projects. Use when an agent needs an API key, token, DSN or password at runtime. | `npx -y skills add dzianisv/skills -s secretsctl -g` |
+| [`secretsctl`](skills/secretsctl) | Fetch one Bitwarden Secrets Manager secret on demand for an agent, scoped to its own project, and copy password-manager items into SM projects. | `npx -y skills add dzianisv/skills -s secretsctl -g` |
 | [`claude-sessions`](skills/claude-sessions) | Find a past Claude Code session on this machine by project or topic, then summarize what was done in it. | `npx -y skills add dzianisv/skills -s claude-sessions -g` |
-| [`claude-max`](skills/claude-max) | Configure and activate the Claude Max subscription proxy so the agent runs on Claude Opus 4 at flat-rate cost instead of per-token Azure billing. | `npx -y skills add dzianisv/skills -s claude-max -g` |
 | [`telegram-cli`](skills/telegram-cli) | Send and read Telegram messages and media from a personal Telegram user account using the bundled `telegram-cli.py` Telethon helper. | `npx -y skills add dzianisv/skills -s telegram-cli -g` |
 | [`prompt-hermes-ai`](skills/prompt-hermes-ai) | Use when directing, configuring, recovering, or scheduling a Hermes Agent through chat, Telegram, or another messaging gateway instead of logging into its host. | `npx -y skills add dzianisv/skills -s prompt-hermes-ai -g` |
 | [`opencode-api`](skills/opencode-api) | Control OpenCode through the REST API exposed by opencode serve. | `npx -y skills add dzianisv/skills -s opencode-api -g` |
@@ -82,7 +81,6 @@ CLI tools, secret management, messaging, and deploy helpers.
 | [`git-worktree`](skills/git-worktree) | Create a git worktree for isolated branch work by symlinking node_modules and .env files from the main repo — no reinstall. | `npx -y skills add dzianisv/skills -s git-worktree -g` |
 | [`mermaid2excalidraw`](skills/mermaid2excalidraw) | Convert Mermaid diagrams (sequenceDiagram, flowchart, graph) into native Excalidraw elements (rectangles, arrows, text) and merge them into an existing `.excalidraw` file. | `npx -y skills add dzianisv/skills -s mermaid2excalidraw -g` |
 | [`macro-panel`](skills/macro-panel) | Convene the macro-economist panel — run a market, asset, or portfolio question through multiple thinker-lenses at once and surface their AGREEMENT and DISAGREEMENT instead of one view. | `npx -y skills add dzianisv/skills -s macro-panel -g` |
-| [`secretsmctl`](skills/secretsmctl) | Fetch one Bitwarden Secrets Manager secret on demand for an agent, scoped to its own project, and copy password-manager items into SM projects. | `npx -y skills add dzianisv/skills -s secretsmctl -g` |
 
 ### Mobile Development
 
@@ -113,14 +111,38 @@ Founder materials for raising capital: pitch decks and investor narratives.
 
 | Skill | What it does | Install |
 |-------|--------------|---------|
+| [`alert-crypto-uptrend`](skills/alert-crypto-uptrend) | Watch Bitcoin in three states — KNIFE (falling knife, don't buy: weekly close in the bottom third of the week's range while the knife gate holds), INTEREST RETURNED (weekly close in the top third inside a value zone, forward test), and CAPITULATION (perp funding crosses from negative to positive after a long negative run — shorts crowded, washout advanced, informational only, never a buy signal) — plus the live hourly signal (Coinbase premium > 0 on 3 consecutive hourly samples, or a Binance taker-buy volume spike), which fires regardless of knife state (Dec 7, 2026: the knife governs buy language only, not information flow). | `npx -y skills add dzianisv/skills -s alert-crypto-uptrend -g` |
+| [`alert-stocks-uptrend`](skills/alert-stocks-uptrend) | Alert when VOO or QQQ enters a falling knife or when the knife ends and interest returns (knife-buy rule: VIX fade + close in the top third of the week's range + dollar below its 10-week average), or when the 30-week MA is reclaimed outside a knife — and notify each dip level as information only. | `npx -y skills add dzianisv/skills -s alert-stocks-uptrend -g` |
+| [`analyst-crypto`](skills/analyst-crypto) | Value a crypto token the way Peter Lynch values a stock — protocol revenue as sales, P/S in place of P/E, buybacks and staking counted once, never twice. | `npx -y skills add dzianisv/skills -s analyst-crypto -g` |
+| [`analyst-hedgefund`](skills/analyst-hedgefund) | Lynch-first stock analysis with a timing and hedging layer. | `npx -y skills add dzianisv/skills -s analyst-hedgefund -g` |
+| [`analyst-peter-lynch`](skills/analyst-peter-lynch) |  | `npx -y skills add dzianisv/skills -s analyst-peter-lynch -g` |
+| [`analyst-weinstein`](skills/analyst-weinstein) |  | `npx -y skills add dzianisv/skills -s analyst-weinstein -g` |
+| [`app-builder`](skills/app-builder) | how to build, test and ship an Android app end to end as an AI agent — Google AI Studio first, then GitHub CI, emulator smoke tests, and a real-phone proof gate. | `npx -y skills add dzianisv/skills -s app-builder -g` |
 | [`blogpost`](skills/blogpost) | Write or edit blog posts in the user's preferred style: short, technical, software-engineer voice, understandable to non-experts, value-first, with light SEO and subtle promotion of the relevant product or service. | `npx -y skills add dzianisv/skills -s blogpost -g` |
+| [`browser_signin_handoff`](skills/browser_signin_handoff) |  | `npx -y skills add dzianisv/skills -s browser_signin_handoff -g` |
+| [`credit-regime-dip-deployment`](skills/credit-regime-dip-deployment) | Credit-regime dip deployment — how to buy a stock or index dip (lump sum vs price ladder vs DCA) based on whether credit spreads are widening or narrowing. | `npx -y skills add dzianisv/skills -s credit-regime-dip-deployment -g` |
+| [`crypto-portfolio-sentry`](skills/crypto-portfolio-sentry) |  | `npx -y skills add dzianisv/skills -s crypto-portfolio-sentry -g` |
+| [`diagram`](skills/diagram) | Build any diagram for Den — system/component, sequence, flow, ER. | `npx -y skills add dzianisv/skills -s diagram -g` |
+| [`financial-advisor`](skills/financial-advisor) | Governing entry point for ANY investing question or advice — buy, sell, hold, trim, dip, DCA vs lump sum, deploy cash, monthly income, tranche, limit price, options, portfolio, crypto allocation. | `npx -y skills add dzianisv/skills -s financial-advisor -g` |
 | [`github-copilot-sessions`](skills/github-copilot-sessions) | Find a past GitHub Copilot CLI agent session on this machine by project or topic via BM25 search, then summarize what was done. | `npx -y skills add dzianisv/skills -s github-copilot-sessions -g` |
 | [`google-workspace-cli`](skills/google-workspace-cli) | Use the preinstalled gws CLI for Google Drive, Gmail, and Calendar workflows, including customer-assisted OAuth login and multi-account control. | `npx -y skills add dzianisv/skills -s google-workspace-cli -g` |
+| [`humanize-text`](skills/humanize-text) | Rewrite text to remove AI slop and make it human readable. | `npx -y skills add dzianisv/skills -s humanize-text -g` |
+| [`job-search`](skills/job-search) | Run Den's Staff Software Engineer job search toward a $600k total-comp target: triage recruiter mail daily, track every contact and application, draft adapted CVs, and report daily with a roadmap chart. | `npx -y skills add dzianisv/skills -s job-search -g` |
+| [`make-story`](skills/make-story) |  | `npx -y skills add dzianisv/skills -s make-story -g` |
+| [`nomadslist`](skills/nomadslist) | Compare expat / digital-nomad cities and produce a short, shareable comparison-table report. | `npx -y skills add dzianisv/skills -s nomadslist -g` |
 | [`opencode`](skills/opencode) | Control a remote or local OpenCode server via opencode-cli (or its REST API directly). | `npx -y skills add dzianisv/skills -s opencode -g` |
-| [`overflow`](skills/overflow) |  | `npx -y skills add dzianisv/skills -s overflow -g` |
+| [`overflow`](skills/overflow) | The per-task lead subagent contract: how a lead claims one task, staffs one subagent per stage, holds gates, verifies the result, and reports. | `npx -y skills add dzianisv/skills -s overflow -g` |
+| [`podcast-audio`](skills/podcast-audio) | Turn research or a topic into a listenable podcast-style audio file and get it playing on the user's phone. | `npx -y skills add dzianisv/skills -s podcast-audio -g` |
+| [`protocol-exposure-scan`](skills/protocol-exposure-scan) | Enumerate every protocol and contract a set of wallets has ever touched (EVM, Solana, TON), then research each live position's yield, entry terms and exit terms. | `npx -y skills add dzianisv/skills -s protocol-exposure-scan -g` |
 | [`report`](skills/report) | Produce a 1-minute visual ops/session report as an HTML artifact: status banner, root-cause table, one flow diagram, shipped/open tables, and a session work log with PR links and live-verified statuses. | `npx -y skills add dzianisv/skills -s report -g` |
-| [`stocks-advisor-fast`](skills/stocks-advisor-fast) | Analyse assets using fundamental, technical, smart-money and narrative — fast Buy/Hold/Sell table. | `npx -y skills add dzianisv/skills -s stocks-advisor-fast -g` |
-| [`job-search`](skills/job-search) | Run a Staff SWE job search toward a $600k TC target: triage recruiter mail daily, track contacts and applications, draft adapted CVs, report daily with a roadmap chart instead of text. | `npx -y skills add dzianisv/skills -s job-search -g` |
+| [`smart-money-signals`](skills/smart-money-signals) | The canonical resource list and weighting framework for smart-money signals: insider trading (SEC Form 4), congress trading (PTR, STOCK Act), hedge-fund 13F, options unusual activity, momentum, and company reports. | `npx -y skills add dzianisv/skills -s smart-money-signals -g` |
+| [`stocks-advisor-fast`](skills/stocks-advisor-fast) | analyse assets using fundamental, technical, smartmoney and narrative. | `npx -y skills add dzianisv/skills -s stocks-advisor-fast -g` |
+| [`stocks-dip-alert`](skills/stocks-dip-alert) | Daily dip alert for VOO, QQQ and the user's top holdings. | `npx -y skills add dzianisv/skills -s stocks-dip-alert -g` |
+| [`stocks-report`](skills/stocks-report) | Build and update a weekly watchlist of stocks bought by Trump, Pelosi, Berkshire Hathaway and Bridgewater, analysed Peter Lynch style, to discover good buy opportunities and warn when it makes sense to trim; includes the one-pager card per stock format (one-screen web card, Lynch/Weinstein/Options rows, yellow flags, smart-money chart, options scale, segment-vs-competitor bars). | `npx -y skills add dzianisv/skills -s stocks-report -g` |
+| [`tradingview-news`](skills/tradingview-news) | Pull correct, verified news for a stock ticker. | `npx -y skills add dzianisv/skills -s tradingview-news -g` |
+| [`trip-guide-thailand`](skills/trip-guide-thailand) | Plan a Phuket, Phi Phi, Ao Nang/Krabi island trip in the correct geographic order and verify ferry, tour, hotel, and flight prices live. | `npx -y skills add dzianisv/skills -s trip-guide-thailand -g` |
+| [`verify_before_asserting`](skills/verify_before_asserting) |  | `npx -y skills add dzianisv/skills -s verify_before_asserting -g` |
+| [`whale-options-flow`](skills/whale-options-flow) | Track whale / large options flow for a ticker: how much call and put premium was bought, at what strikes and expiries, and what price that implies. | `npx -y skills add dzianisv/skills -s whale-options-flow -g` |
 
 <!-- SKILLS:END -->
 
