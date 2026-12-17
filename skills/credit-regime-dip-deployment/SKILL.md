@@ -187,8 +187,29 @@ only on their word.
   split first-year drawdown −6.4% vs lump −10.1%; split-3 ≈ lump.
   Split = insurance with a known price, not extra return.
 - Safety filters on dip entry (PEG/earnings/congress stack) HURT median
-  returns (knife-stack FAIL 6/6). Quality ranking is risk control,
-  labelled as such, never sold as proven extra return.
+  returns (knife-stack FAIL 6/6). Quality ranking is NOT risk control
+  either (quality-in-dip 70d032d, Dec 17 2026: top tercile knife rate
+  13.8% vs bottom 6.6% out of sample) — quality stays business
+  description only, never a safety or sizing claim.
+
+## Scope boundary — index cash and income are different problems (Dec 17, 2026)
+
+This skill governs single-name dip tranches only. Two Dec 17 results
+sit beside it and neither overwrites it:
+
+- **Monthly income goes into the index on arrival** (Maggiulli,
+  *Just Keep Buying*, ch.14; continuous-income 313c4024 — every
+  reserve, valuation gate 9a4a19d, destination routing eb0600b and
+  published book rule 5d42ea97 lost to immediate DCA for a
+  contributor). Income never waits for a dip trigger.
+- **Lump index cash in a drawdown, underwater objective: Weinstein
+  30-week confirmation** (Weinstein 1988; underwater-deployment
+  5988348f: T-bills until index above rising 30-week MA, then fully
+  in; P(underwater 12m) 29%→2% today-like long history, median wait
+  5 months / p90 17, V-shape cost ~30pp in 2020). Median-wealth
+  objective still favours lump/split3 — name the objective.
+  Dip names had the worst underwater profile tested, so the
+  single-name tranches here stay small and sized as choice.
 
 ## Caveats — filter, not certificate
 
