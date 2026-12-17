@@ -145,3 +145,14 @@ Drawdown −20% and −25% tiers PASS at 21/42/63d (P=1.00, median beats random 
 ## Chain check: node-local vs chain-wide (Nov 21, 2026, user)
 
 Every dip look classifies the fall on the AI chain graph (`analyst-hedgefund` skill, `references/ai-chain-graph.md`): **node-local** (this company's own shock — a CEO exit, a single downgrade wave — while its payers and the chain's earnings streams are intact) or **chain-wide** (a node-break signal from the graph has fired: a hyperscaler capex cut, a guarantee/backstop event, a lab deal restructured, a CoreWeave credit event, TSMC monthly revenue rolling over). A chain-wide break is knife conditions: no BUY verdict at any level, for any name downstream of the break, until the deep dive re-runs on the new facts. A node-local fall with the chain intact lets the look proceed on the name's own tests. The classification and the evidence for it are stated in the alert, one line.
+
+## Buy-plan tranches (Dec 16, 2026, Den approved)
+
+Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch-style/buy-plans.yaml` (private goal file — amounts/shares never enter this public skill). Every run, after the dip table, run `hidden_files/check_buy_plans.py` in that goal dir (live closes, HYG/LQD 21d credit regime, dip vs trailing 252d closing high):
+
+- **Trigger fires** (price/date/credit conditions in yaml met, tranche `pending`): send exact ticket to the stocks chat — `BUY ~<shares> <TICKER> ~$<usd> (tranche i/n) — confirm after placing` — and mark tranche `fired` with date + ticket in the yaml. Shares = floor(tranche $ / close).
+- **Credit gate:** if plan says `require_credit: widening` and HYG/LQD 21d change >= 0, tranche waits; say so in run log, no ticket.
+- **Stop-add:** dip below plan's `stop_add_below_dip_pct` → alert once `STOP ADD <TICKER>, thesis review` instead of firing; tranche stays pending until Den re-approves or edits the plan.
+- **Requires-check triggers** (e.g. monthly revenue print): date alone never fires; agent verifies the named check first, states result in the ticket message.
+- **Confirmed flow:** `confirmed` only on Den's word in chat after he places the order himself. Agent never places orders, never marks confirmed from price action or sheet changes. Den edits totals/triggers in yaml any time; job reads current file each run.
+- Silence rule unchanged: no fired tranche and no stop-add = no extra message beyond normal dip-alert rules.
