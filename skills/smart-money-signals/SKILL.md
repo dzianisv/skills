@@ -5,6 +5,8 @@ description: The canonical resource list and weighting framework for smart-money
 
 # Smart Money Signals: one canonical copy
 
+> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+
 Purpose: one place that says where every smart-money number comes from, what form it is filed on, how to get its price, and how much it weighs in the final decision. The three skills that use it, stocks-report (daily report), stocks-dip-alert (dip alert), analyst-hedgefund (deep dive), point here and do not duplicate it. Change a rule here once and all three pick it up. If a skill's own section disagrees with this file, this file wins.
 
 ## Privacy: this skill lives in a PUBLIC repo
