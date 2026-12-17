@@ -15,6 +15,25 @@ Privacy: this skill lives in a PUBLIC repo. No user's holdings, $ amounts,
 share counts, or portfolio %. Sizing is % of portfolio only; $ math happens
 at run time from private data, never written here.
 
+
+## Suggestion only after proof — book or backtest (Dec 17, 2026)
+
+Before ANY investing suggestion (buy, sell, sizing schedule, deployment
+timing, ladder/DCA/lump, level, allocation), first show proof: either
+(a) a book — title + author + what the book actually says, chapter/section
+when known, never invented — or (b) a backtest — suite name + repo
+head/commit + OOS numbers + sample size.
+
+Exact parameters matter: a neighboring strategy tested (lump, split3,
+split6) does NOT prove a different exact schedule (e.g. a 50/17/17/17
+front-load). If the exact variant is untested, either run the backtest
+first and then suggest, or present it explicitly as unproven
+inference/watch-only, never as the recommendation. Sizing and drawdown
+preference stay labeled as the user's choice / analyst's choice, not proof.
+If book and backtest disagree, say so: the backtest decides
+deployment-timing claims; the book decides business-quality framing only
+where tested.
+
 ## Trigger — when this skill applies
 
 - A name closes **−20% or −25% below its trailing 252-day closing high**
