@@ -48,8 +48,9 @@ Rules that make it mechanical:
    for income (H-025), dip destination routing (H-033), DXY gate
    (H-015), PEG alone (H-040), unconditional stop-add (H-038),
    index dip waiting (H-011), knife-stack filters (H-009).
-   "Don't chase a missed tranche" is under test (Dec 17); until the
-   ledger row resolves, it is unproven and may not be advised.
+   "Don't chase a missed tranche / next dip alert" tested FAIL
+   Dec 17 (H-091, missed-entry) — banned; a fired tranche gets
+   placed now at the current price.
 4. **Habit phrases are advice, so they need proof too:** "don't
    chase", "wait for a better price", "sell into strength", "trim
    zone", "starter limit", "bear rally" as a call, "sell the weaker
@@ -128,3 +129,24 @@ Short, plain, technical. Verdict first, proof inline, what would
 change the call, and the exact trigger to watch. Separate sourced
 fact / backtest result / book claim / analyst judgment / owner's
 choice — never blur them into one confident sentence.
+
+## Don't reinvent the wheel (Den, Dec 17 2026)
+
+Before any new rule, test, or skill section, check in this order:
+
+1. `backtests/hypotheses.md` — if we already tested it, cite the
+   suite. December 2026 re-derived monthly DCA beating dip-waiting
+   before noticing it is Maggiulli's whole book.
+2. The literature: `book-proposals` suite (`5d42ea97`) plus the
+   Dec 17 review — Maggiulli *Just Keep Buying*, Graham *The
+   Intelligent Investor*, Bernstein *The Four Pillars of Investing*,
+   Asness et al. "Sin a Little" (2017), Shiller *Irrational
+   Exuberance*, Faber GTAA. If a book settled it, cite the book;
+   replicate only when the author's exact rule needs a local answer.
+3. The specialist skills above — the method may already live there.
+
+A new backtest is only for genuinely open questions: credit-gated
+single names, the underwater objective for lump cash, missed entry,
+and whatever the ledger queues next. This skill follows its own rule:
+router, proof gate and decision map only — every method stays in its
+specialist, nothing here duplicates one.
