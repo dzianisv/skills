@@ -5,6 +5,8 @@ description: Credit-regime dip deployment — how to buy a stock or index dip (l
 
 # Credit-Regime Dip Deployment
 
+> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+
 Correct name for the strategy (Dec 16, 2026): **credit-regime dip deployment**.
 One sentence: when a strong name falls 20–25% from its high, the credit
 regime decides how the money goes in — fear (spreads widening) means deploy
@@ -168,6 +170,21 @@ Regime flips mid-plan: do not rewrite a running plan silently. Report
 the flip; widening→narrowing argues pausing time legs (ladder logic),
 narrowing→widening argues accelerating. User decides; plan file edited
 only on their word.
+
+## Missed tranche — place it now, never "don't chase" (Dec 17, 2026)
+
+A fired tranche that wasn't placed gets placed now at the current
+price, whatever the last few sessions did. Never advise "don't chase
+the rally" or "re-price on the next dip alert" for a proven dip
+trigger: missed-entry backtest (H-091) found, Pool30 OOS widening
+after a +5% rally within 5 sessions (n=29), mean $1 at 252d buy-now
+1.490 vs wait-for-retest 1.256 (retest came only 45% of the time),
+next fresh alert 1.282, half/half 1.373. Two-days-late-and-flat also
+favoured buying now (1.349 vs 1.172). Waiting wins the median
+episode and loses the mean, because missed episodes are the big
+recoveries. Regret compromise, labelled insurance: 63-day limit at
+the setup price with a forced buy at expiry. Open-ended waiting is
+banned advice.
 
 ## Evidence (backtests, dzianisv/NonFinancialAdviceAgents)
 
