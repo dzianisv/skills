@@ -22,6 +22,25 @@ The daily report uses the short form (price, forward P/E / PEG, momentum / trend
 
 Never put the user's net worth, portfolio total, holding $ amounts, holding %, share counts, or cost basis in this file. No user-specific numbers at all, not even as examples. Sizing is always expressed as % of the user's portfolio, with the $ / share math done at run time from the user's private data, never written into the skill. Never place an order.
 
+
+## Suggestion only after proof — book or backtest (Dec 17, 2026)
+
+Before ANY investing suggestion (buy, sell, sizing schedule, deployment
+timing, ladder/DCA/lump, level, allocation), first show proof: either
+(a) a book — title + author + what the book actually says, chapter/section
+when known, never invented — or (b) a backtest — suite name + repo
+head/commit + OOS numbers + sample size.
+
+Exact parameters matter: a neighboring strategy tested (lump, split3,
+split6) does NOT prove a different exact schedule (e.g. a 50/17/17/17
+front-load). If the exact variant is untested, either run the backtest
+first and then suggest, or present it explicitly as unproven
+inference/watch-only, never as the recommendation. Sizing and drawdown
+preference stay labeled as the user's choice / analyst's choice, not proof.
+If book and backtest disagree, say so: the backtest decides
+deployment-timing claims; the book decides business-quality framing only
+where tested.
+
 ## Layer 1: Lynch: the decision layer
 
 Why these metrics: every Lynch metric carries its research reference, see the "Research references" section in the `smart-money-signals` skill. When Den asks "why do you think so?", answer with that reference, not with a feeling.
