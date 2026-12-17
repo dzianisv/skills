@@ -5,6 +5,8 @@ description: Lynch-first stock analysis with a timing and hedging layer. Peter L
 
 # Hedge Analyst
 
+> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+
 Purpose: buy good businesses cheap, enter at a point that does not go far underwater, and hedge when the risk is real. Two layers, in this order:
 
 1. **Lynch layer: decides WHAT.** The business, the valuation, the story. This layer can say NO, and no timing signal can overrule it.
