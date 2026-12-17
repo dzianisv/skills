@@ -5,6 +5,8 @@ description: Track whale / large options flow for a ticker: how much call and pu
 
 # Whale Options Flow
 
+> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+
 ## Pull a live chain first
 
 - Pull the live options chain for the expiry the user asked about in the same run you report it.
@@ -104,7 +106,3 @@ The options check is done when it names the chain date and time, the expiry, the
 - **Never read the vendor impliedVolatility field** (Nov 20, 2026, evidence): Yahoo's field printed AVGO ATM IV of 0.1–0.4% and a GOOGL 12M IV of 20.8% against 37–42% at the other horizons, while the same chains' straddle mids inverted to 50–67% (AVGO) and ~37% (GOOGL). Invert from prices, always.
 - The implied median and the probabilities are risk-neutral: puts carry an insurance premium, so the priced center normally sits below spot in a fearful tape. Present them as what is priced, never as a forecast (same rule as the density section above).
 - Script: `scripts/term_structure.py` (yfinance chains; prints spot, and its rate / dividend assumptions ride in the output). Worked example, Nov 20, 2026 intraday (NVDA spot $140.04): 1M Dec 18 range $120.55–$159.45, median $139.32, IV 63.1%; 12M Dec 17 2027 range $87.00–$193.00, median $131.37; P(above the $185 trim shelf) 3.6% at 1M rising to 23.5% at 12M; P(below the $128 add level) 27.5% at 1M rising to 47.9% at 12M.
-
-## Critic rules (Dec 17, 2026)
-
-- **Estimator disagreement includes the central-difference check, not only the lognormal.** When primary, central-difference and lognormal chances at the printed level span more than 5 points, print the span as a range and name the estimators. Dec 16 printed ASML 86.4%/79.2% and TSM 81.8% alone while the options file's central-difference figures were 97.2% and 96.6% — the printed range hid the widest disagreement in its own file.
