@@ -42,7 +42,7 @@ Rules that make it mechanical:
    UNTESTED / UNTESTABLE. UNTESTED = watch-only or test first.
    No row = the hypothesis doesn't exist yet; add the row first.
 3. **FAIL rows are banned advice.** Current bans (ledger wins if this
-   list goes stale — re-read it): deep starter limits (H-050),
+   list goes stale — re-read it): deep starter limits (H-050), sell/trim ladders and fixed analyst entry levels (sell-rules `24cbcc33`, entry-cells `3a8ace7` — use rolling -20% triggers; a decided exit sells now),
    quality = risk control (H-042), options directional colors /
    straddle-low / put wall as levels (H-023/H-024), valuation gates
    for income (H-025), dip destination routing (H-033), DXY gate
