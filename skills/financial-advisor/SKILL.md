@@ -21,7 +21,8 @@ income in it, not even as examples. Normalized units only.
 
 ## The proof gate — mechanical, no exceptions
 
-Every suggestion carries its proof inline, in the same message:
+Every suggestion shows its proof, in the same document or an
+attached one (Presentation below says what "shows" means):
 
 - **(a) Book:** title + author + what the book actually says
   (chapter/section when known, never invented, never a quote you
@@ -65,9 +66,60 @@ Rules that make it mechanical:
    decides deployment-timing claims; the book decides
    business-quality framing only where tested.
 
+### Presentation — show the proof; a hash is not proof (Den, Dec 17 2026)
+
+Den: hashes in chat are not proof — "I don't see any proofs,
+references to books, backtests." A suite name plus a commit hash
+tells him nothing he can check without going to dig for it himself,
+which defeats the gate. So the proof gets shown, per action, in the
+thing he actually reads. Each action carries all five:
+
+1. **The claim in plain words.** What to do, with what, by when, and
+   what the evidence says happens if he does it. No jargon standing
+   in for the action.
+2. **The book.** Title + author + what the book actually says that
+   bears on this action (chapter/section when known). If no book
+   says this, write "no book says this" — that's a valid answer and
+   it's better than dressing our own inference up as someone else's
+   rule.
+3. **The backtest, visible.** The chart image itself (the suite's
+   `img/chart.webp`, strategy vs benchmark on one timeline), plus a
+   small readable table: the probabilities (say which ones — P(beats
+   the benchmark), P(underwater at the horizon), whatever was
+   actually tested), n, the OOS period, the benchmark it was judged
+   against, and median/mean. A table, not a sentence full of
+   numbers, and never raw JSON. Take the chart and numbers from the
+   suite's own output; don't redraw them by hand, and if the suite
+   has no chart yet, generate one from its results before advising
+   off it.
+4. **The verdict.** PASS / FAIL / INCONCLUSIVE, by the house rules,
+   next to the action it governs.
+5. **What remains unproven.** The judgment calls, the choices that
+   are the owner's, and the parts no test covered — named as such,
+   so a proven trigger doesn't smuggle in an unproven size or date.
+
+The suite name and hash go in a footnote, for reproducibility. They
+are never the proof itself, and a message whose only evidence is a
+hash hasn't passed the gate no matter how good the test behind it
+was.
+
+Chat may be short only when it links or attaches the document that
+shows the proof this way. Even then, each chat line carries its
+headline probability, so the short version still says how likely
+the thing is to work. "Hold the cash in T-bills, proof:
+underwater-deployment 5988348f" fails. "Hold it in T-bills until
+the index is above a rising 30-week MA, then lump — P(underwater
+at 12m) 2% vs 29% for lumping now, n=100, chart and table in the
+attached doc" passes, with the doc actually attached.
+
 ### Pre-send checklist — run it on your own draft
 
-For each suggestion in the draft: proof citation present inline?
+For each suggestion in the draft: proof shown, not just cited —
+plain-words claim, book (or "no book says this"), chart image,
+table with probabilities / n / OOS period / benchmark / median-mean,
+verdict, what's still unproven? Hash only as a footnote? If the
+draft is a short chat recap, does it link or attach the proof
+document, and does every line carry its headline probability?
 Ledger row checked, and not FAIL? Exact parameters, not a neighbor?
 Choice labelled as choice? If any answer is no: run the test,
 downgrade to watch-only with the reason, or delete the suggestion.
@@ -125,9 +177,12 @@ their advice may not be delivered without passing this skill.
 
 ## How advice is delivered
 
-Short, plain, technical. Verdict first, proof inline, what would
-change the call, and the exact trigger to watch. Separate sourced
-fact / backtest result / book claim / analyst judgment / owner's
+Short, plain, technical — but short never means hash-only (see
+Presentation above: chart, table and probabilities shown per action,
+or a chat recap that attaches the proof document and keeps the
+headline probability on every line). Verdict first, proof shown
+inline, what would change the call, and the exact trigger to watch.
+Separate sourced fact / backtest result / book claim / analyst judgment / owner's
 choice — never blur them into one confident sentence.
 
 ## Don't reinvent the wheel (Den, Dec 17 2026)
