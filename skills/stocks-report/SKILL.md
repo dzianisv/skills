@@ -1,6 +1,6 @@
 ---
 name: stocks-report
-description: Build and update a weekly watchlist of stocks bought by Trump, Pelosi, Berkshire Hathaway and Bridgewater, analysed Peter Lynch style, to discover good buy opportunities and warn when it makes sense to trim. Use when asked to "track smart money", "what are Trump / Pelosi / Buffett buying", "Lynch watchlist", "is this a good buy now", "should I trim", or "show me the pile diagram".
+description: Build and update a weekly watchlist of stocks bought by Trump, Pelosi, Berkshire Hathaway and Bridgewater, analysed Peter Lynch style, to discover good buy opportunities and warn when it makes sense to trim; includes the one-pager card per stock format (one-screen web card, Lynch/Weinstein/Options rows, yellow flags, smart-money chart, options scale, leak bar). Use when asked to "track smart money", "what are Trump / Pelosi / Buffett buying", "Lynch watchlist", "is this a good buy now", "should I trim", "show me the pile diagram", "one-pager", "one pager", or "stock card" for a ticker.
 ---
 
 # Stocks Report
