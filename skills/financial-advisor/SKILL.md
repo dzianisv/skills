@@ -125,6 +125,23 @@ Choice labelled as choice? If any answer is no: run the test,
 downgrade to watch-only with the reason, or delete the suggestion.
 A draft that skips this checklist is not ready to send.
 
+**Sell / trim gate (Den, Dec 17 2026) — check this separately,
+every time.** If the draft says sell, trim, exit, reduce, watch-sell,
+"closest call", or carries an exit ticket, limit, or trim zone for a
+holding — above all a holding at a loss — the seven-item research
+file in the sell / trim gate under the decision map must exist, be
+dated, and be linked or attached: (1) original thesis, (2) filed
+evidence of the break, dated, (3) turnaround case, (4) valuation now
+vs history and what's priced in, (5) book rule, (6) backtest or an
+explicit "untested" label, (7) position size and tax. Any item
+missing, stale, or answered from a headline means the gate fails.
+The verdict then becomes **RESEARCH NEEDED**, with the missing items
+named, and the sell language and every execution detail come out of
+the draft. A guide headline, an earnings-miss headline, or a price
+drop is a trigger to research, never the advice itself. The owner
+thinking aloud is not a sell decision either, and it doesn't satisfy
+any item on the list.
+
 ## Decision map — what is proven, with citations
 
 | Problem | Proven rule | Proof |
@@ -134,9 +151,78 @@ A draft that skips this checklist is not ready to send.
 | Lump index cash, underwater objective | T-bills until index above a rising 30-week MA, then lump; median wait 5m, V-shape cost stated | Weinstein, *Secrets for Profiting in Bull and Bear Markets* (1988); underwater-deployment `5988348f`, H-084 PASS (P underwater 12m 2% vs 29%, n=100) |
 | Single-name dip | First -20/-25% close is the trigger; credit widening = hybrid fast tranches, narrowing = price ladder | Suite 1 PASS OOS n=342-363; dip-regime-gates (widening +13.81% 63d n=146); drop-deployment `bea875b` |
 | Missed / cheaper entry | Deep limits lose including unfilled; limits select for names that keep falling | starter-limits `8e310b2`, H-050 FAIL |
-| Sell a holding | Filed story break (guide cut, customer loss, financing failure) — judgment-labelled, proxy untested H-045; price, quality rank and options color are not sell signals | Lynch, *One Up On Wall Street* (story test, sell criteria per category); quality-in-dip `70d032d` FAIL |
+| Sell a holding | **No sell / trim without the seven-item research file below; otherwise RESEARCH NEEDED.** A researched exit needs a filed story break (guide cut, customer loss, financing failure) tested against the original thesis — judgment-labelled, proxy untested H-045; a guide or earnings-miss headline, price, quality rank and options color are triggers to research, not sell signals | Lynch, *One Up On Wall Street* (story test, sell criteria per category); quality-in-dip `70d032d` FAIL |
 | Drift / rebalancing | Redirect contributions; drift control only, no return claim | Bernstein, *The Four Pillars of Investing*; rebalance-by-contributions `b1c572d` |
 | Book rules (Graham, Faber, Antonacci, value averaging) | None beat immediate DCA on wealth post-publication; drawdown control real, labelled insurance | book-proposals `5d42ea97`, H-034 |
+
+### Sell / trim gate — research first, verdict second (Den, Dec 17 2026)
+
+Den: "not throw aways advices like adbe sell in loss without deep
+research if story is broken." Two misses in one month are the reason
+this gate exists, and neither was a close call that research happened
+to lose. On ADBE, a weak guide headline was treated as a settled
+story break and sell-at-a-loss advice followed, before anyone had
+retested the original thesis against the filings, worked the
+turnaround case, or asked what the lower price already discounts. On
+CVNA, the owner thinking aloud about shrinking the portfolio got
+recorded as an exit decision, and an exit ticket followed from it;
+his Dec 17 correction was that earnings-growth potential remained and
+the story did not look broken to him. A headline isn't a story test,
+and thinking aloud isn't a decision.
+
+**The rule is mechanical.** No sell or trim advice — especially
+selling at a loss — goes out without deep research on file: a dated
+document, linked or attached to the advice, covering all seven items.
+
+1. **Original thesis.** Why the position exists, its Lynch category
+   at purchase, and what had to stay true. Reconstruct it from the
+   records; if it was never written down, say so and rebuild it from
+   the filings at purchase rather than inventing one that fits today.
+2. **Filed evidence of the break, dated.** The specific metrics that
+   break item 1, from filings and company releases (10-Q/K, 8-K,
+   earnings release and call), each with its date and its level
+   before and after. A consensus miss or a guide below the Street is
+   a lead, not evidence; the evidence is what changed in the business
+   and whether it crosses the thesis's own kill criteria.
+3. **Turnaround case.** The strongest honest case for holding, worked
+   before the verdict: Lynch category now (a broken growth story may
+   be a turnaround or a cyclical, each with different sell criteria),
+   management's record and incentives, restructuring actually under
+   way, and the balance sheet — cash flow, liquidity, debt maturities,
+   whether the company can fund itself to the other side.
+4. **Valuation now vs history, and what's priced in.** Current
+   multiples against the company's own history and peers, and what
+   growth or margin path today's price already discounts. A story can
+   be genuinely worse and the stock still cheap for the worse story;
+   selling a loss only makes sense against the price on offer.
+5. **Book rule.** Title, author, and what the book actually says for
+   this category — Lynch, *One Up On Wall Street*, gives sell criteria
+   per category, so cite the criterion that applies and whether the
+   filing evidence meets it. If no book covers the case, write that.
+6. **Backtest, or an explicit "untested" label.** The story-break
+   proxy is untested (H-045), so the sell itself usually carries that
+   label and stays judgment. Execution tests don't fill this item:
+   sell-rules `24cbcc33` says a decided exit sells now rather than on
+   a ladder, which governs *how* to execute and proves nothing about
+   *whether* to sell this name.
+7. **Position size and tax.** Size against the portfolio and the risk
+   of being wrong, holding period, gain or loss character, what the
+   loss offsets, and any wash-sale constraint if re-entry is part of
+   the plan. The loss itself is neither a reason to sell nor a reason
+   to hold, and tax harvesting is its own decision with its own proof.
+
+**Triggers are not advice.** A guide headline, an earnings-miss
+headline, or a price drop — however sharp — opens the research file.
+It never supplies the verdict, and it never shortens the list. Until
+all seven items are on file, the verdict is **RESEARCH NEEDED**, with
+the missing items named and an owner working them. It is not sell,
+not watch-sell, not "closest call", and it carries no exit ticket,
+limit, trim zone, or redeployment plan, because soft versions of a
+sell do the same damage as the sell: they anchor the decision before
+the research that was supposed to make it. The owner's thinking aloud
+about exits, concentration, or shrinking the portfolio doesn't change
+this — record it as a question to research, never as his decision,
+and never as a substitute for any item above.
 
 ## Routing — the specialists
 
