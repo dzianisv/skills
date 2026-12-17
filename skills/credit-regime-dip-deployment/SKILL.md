@@ -183,13 +183,18 @@ trades, never the next one. Full limits: backtest skill,
 ## One-pager / report reference
 
 When a `stocks-report` one-pager card or report row is at −20% or
-deeper, print one deployment line under the Credit regime line:
-`Deployment · <dip>% dip · <WIDENING|NARROWING> → <hybrid 50/25/25 |
-ladder 25x4> · tranches: <levels/dates> · stop-add −35%`
+deeper, print one dip-credit cycle line under the analyst rows
+(label renamed Dec 16, 2026, Den: "it has to be not deployment, but
+dip-credit cycle"), method only — no repeat of dip/regime/spread
+already in the card header:
+`Dip-credit cycle · <hybrid 50/25/25 | ladder 25x4> · tranches:
+<levels/dates> · stop-add −35%`
 (credit-regime-dip-deployment skill). No personal $/% on the card;
-sizing in report text only. Above −20%: no deployment line.
+sizing in report text only. Above −20%: no dip-credit cycle line.
 
 ## Reflection log
+
+- **2026-12-16 — display label renamed Deployment → Dip-credit cycle (Den).** Card/report row label only; skill/strategy name unchanged. Template above aligned with stocks-report header-dedupe (method only, no dip/regime repeat).
 
 - **2026-12-16 — skill created (Den: "what is correct name for this
   strategy? build skill, refer in one pager in case of dip").** The
