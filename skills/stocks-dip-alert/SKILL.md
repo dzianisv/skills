@@ -160,3 +160,11 @@ Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch
 - Silence rule unchanged: no fired tranche and no stop-add = no extra message beyond normal dip-alert rules.
 
 - **Fired but unconfirmed tranche that rallied (Dec 17, 2026, missed-entry H-091):** re-send the ticket at the current price. Never say "don't chase" or "re-price on the next dip alert" — that advice tested FAIL (OOS widening +5% rally n=29: buy now 1.490 mean 252d, retest 1.256 with 45% fill rate, next alert 1.282). The only tested compromise is a 63-day limit at the setup price, forced at expiry, labelled regret insurance.
+
+## Deployment watches (Dec 17, 2026)
+
+Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (state in `deployment-watches-state.json`, fires once per flip, silent otherwise):
+
+- **VOO Weinstein deployment:** close above the 150-day MA and the MA rising vs 21 trading days ago (underwater-deployment `5988348f`; Weinstein, *Secrets for Profiting in Bull and Bear Markets*). Alert only on the flip to deploy. Lump index cash is the owner's decision; the alert places no order.
+- **META rolling -20%:** first close at/below -20% vs the trailing 252d closing high, re-arming above -15%. This replaces any fixed analyst entry price — entry-cells `3a8ace7` (H-093 FAIL): the fixed limit filled 35% of OOS cohorts, the rolling trigger 67%, and waiting for the trigger beat the limit by +5.4pp mean 252d. Never print a fixed META entry level again.
+- **No sell ladders:** sell-rules `24cbcc33` FAIL — a distant trim ladder/cluster caps recoveries and leaves the tail identical to holding. Don't carry NVDA or any trim-into-strength ladder from old reports; a decided exit is sold now, a risk reduction is sized now.
