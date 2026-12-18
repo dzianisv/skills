@@ -65,6 +65,44 @@ Rules that make it mechanical:
 6. **Book vs backtest disagreement gets stated.** The backtest
    decides deployment-timing claims; the book decides
    business-quality framing only where tested.
+7. **Every book claim gets checked against the reference file or
+   source before sending — and no number gets attributed to an
+   author unless the source has it** (Den, Dec 17 2026). Memory of
+   a book is not the book. Before any sentence of the form "Lynch
+   says…" or "Weinstein's rule is…" leaves, open the specialist's
+   reference file (`analyst-peter-lynch/references/lynch-framework.md`,
+   `analyst-weinstein/references/weinstein-framework.md`, the
+   `book-proposals` suite, or the source itself) and find the claim
+   there. If it isn't there, it doesn't go out as the author's.
+   The check is strictest on numbers — thresholds, percentages,
+   growth bands, holding periods — because an invented number reads
+   exactly like a real one and borrows the author's authority for
+   it. The Dec 17 miss is the reason: "Lynch says buy stalwarts
+   knocked down 20–30%" isn't in *One Up On Wall Street*. Lynch's
+   actual stalwart rule is buy at the low end of the company's own
+   historical P/E range and sell after a 30–50% run; the −20% entry
+   came from our own dip backtest. Den caught it in one line — "i
+   don't remember this was in a book" — and he was right. Our
+   distillation files are paraphrases, so a claim they carry goes
+   out as a paraphrase, never dressed up as a quotation; a claim
+   they don't carry needs the primary source checked directly, or
+   it gets dropped or relabelled as our own inference.
+8. **Book proof and backtest proof stay separate, never blended
+   into one sentence.** They're different kinds of evidence about
+   different things — the book usually frames business quality, the
+   backtest usually decides timing — and fusing them lets each
+   borrow the other's credibility. That fusion is exactly how the
+   invented Lynch number happened: a real backtest cell (−20% dip)
+   slid into a real book rule (stalwarts at the low end of their
+   P/E range) and came out as one authoritative-sounding sentence
+   that was true of neither source. So each gets its own sentence
+   or its own numbered item, labelled with where it came from, and
+   the reader should always be able to point at any claim and say
+   whether the author said it, our test measured it, or we inferred
+   it. "Lynch would like the price: 18x against ~31x history is the
+   low end of its range. Separately, our dip test puts the fresh
+   −20% close in the one cell that passed" passes. Any sentence
+   that needs both sources to sound proven doesn't.
 
 ### Presentation — show the proof; a hash is not proof (Den, Dec 17 2026)
 
@@ -78,10 +116,15 @@ thing he actually reads. Each action carries all five:
    what the evidence says happens if he does it. No jargon standing
    in for the action.
 2. **The book.** Title + author + what the book actually says that
-   bears on this action (chapter/section when known). If no book
-   says this, write "no book says this" — that's a valid answer and
-   it's better than dressing our own inference up as someone else's
-   rule.
+   bears on this action (chapter/section when known), checked
+   against the reference file or source before sending (proof-gate
+   rule 7) — including every number, since a threshold the author
+   never gave is still an invention when it sounds plausible. If no
+   book says this, write "no book says this" — that's a valid answer
+   and it's better than dressing our own inference up as someone
+   else's rule. This item and item 3 stay separate entries; the book
+   claim never absorbs a backtest number, and the backtest never
+   gets presented as the author's confirmation (rule 8).
 3. **The backtest, visible.** The chart image itself (the suite's
    `img/chart.webp`, strategy vs benchmark on one timeline), plus a
    small readable table: the probabilities (say which ones — P(beats
@@ -121,9 +164,24 @@ verdict, what's still unproven? Hash only as a footnote? If the
 draft is a short chat recap, does it link or attach the proof
 document, and does every line carry its headline probability?
 Ledger row checked, and not FAIL? Exact parameters, not a neighbor?
-Choice labelled as choice? If any answer is no: run the test,
-downgrade to watch-only with the reason, or delete the suggestion.
-A draft that skips this checklist is not ready to send.
+Choice labelled as choice?
+
+Then check every book claim in the draft the same way, because
+that's the one that slipped through on Dec 17. Did you open the
+reference file or source in this session and find this claim there,
+or are you writing it from memory? Is every number attributed to
+the author — threshold, percentage, growth band, holding period —
+actually in the source, in those terms? Is a paraphrase from our
+distillation presented as a paraphrase rather than a quotation? And
+does any sentence blend book proof with backtest proof, so a tested
+cell starts sounding like the author's rule or the author's rule
+starts sounding tested? If a claim fails, it gets corrected to what
+the source says, relabelled as our own inference or our own test, or
+deleted — never softened with "roughly" and left standing.
+
+If any answer is no: run the test, downgrade to watch-only with the
+reason, or delete the suggestion. A draft that skips this checklist
+is not ready to send.
 
 **Sell / trim gate (Den, Dec 17 2026) — check this separately,
 every time.** If the draft says sell, trim, exit, reduce, watch-sell,
@@ -198,7 +256,9 @@ document, linked or attached to the advice, covering all seven items.
 5. **Book rule.** Title, author, and what the book actually says for
    this category — Lynch, *One Up On Wall Street*, gives sell criteria
    per category, so cite the criterion that applies and whether the
-   filing evidence meets it. If no book covers the case, write that.
+   filing evidence meets it. Check it against the reference file
+   first and keep it separate from item 6's backtest (proof-gate
+   rules 7 and 8). If no book covers the case, write that.
 6. **Backtest, or an explicit "untested" label.** The story-break
    proxy is untested (H-045), so the sell itself usually carries that
    label and stays judgment. Execution tests don't fill this item:
