@@ -211,6 +211,7 @@ any item on the list.
 | Missed / cheaper entry | Deep limits lose including unfilled; limits select for names that keep falling | starter-limits `8e310b2`, H-050 FAIL |
 | Sell a holding | **No sell / trim without the seven-item research file below; otherwise RESEARCH NEEDED.** A researched exit needs a filed story break (guide cut, customer loss, financing failure) tested against the original thesis — judgment-labelled, proxy untested H-045; a guide or earnings-miss headline, price, quality rank and options color are triggers to research, not sell signals | Lynch, *One Up On Wall Street* (story test, sell criteria per category); quality-in-dip `70d032d` FAIL |
 | Drift / rebalancing | Redirect contributions; drift control only, no return claim | Bernstein, *The Four Pillars of Investing*; rebalance-by-contributions `b1c572d` |
+| Regime context, theme leads, thesis challenge | Trader Joe lens is UNTESTED colour: liquidity tells, bottleneck/margin mapping, driver falsification — questions and watchlists only, never timing, sizing or sells | `analyst-trader-joe`, H-094…H-103 UNTESTED; DXY gate H-015 FAIL; credit widening H-004 is the tested gate |
 | Book rules (Graham, Faber, Antonacci, value averaging) | None beat immediate DCA on wealth post-publication; drawdown control real, labelled insurance | book-proposals `5d42ea97`, H-034 |
 
 ### Sell / trim gate — research first, verdict second (Den, Dec 17 2026)
@@ -313,9 +314,68 @@ governs whatever advice comes out.
   (`.agents/skills/backtest/`, dzianisv/NonFinancialAdviceAgents),
   ledger `backtests/hypotheses.md`, suites `backtests/<name>/`.
 - AI-stack lens → `local-matveev-ai-investing` (internal skills;
-  UNTESTED H-053, watch-only). Portfolio data refresh →
-  `stocks-portfolio` / `crypto-portfolio` (backtest repo
-  `.agents/skills/`; read-only data, no advice).
+  UNTESTED H-053, watch-only).
+- Macro regime context, new-theme mapping, challenging a thesis,
+  generating leads → `analyst-trader-joe` (backtest repo
+  `skills/analyst-trader-joe/`, symlinked into custom-skills;
+  UNTESTED H-094…H-103). Full use cases and bans below.
+- Portfolio data refresh → `stocks-portfolio` / `crypto-portfolio`
+  (backtest repo `.agents/skills/`; read-only data, no advice).
+
+### When to use analyst-trader-joe — and when not to
+
+Trader Joe (@hitraderjoe, full archive distilled Dec 17 2026) is a
+retail macro-narrative lens, not a trader: liquidity regime tells
+(dollar, Bitcoin, M2, real rates, regional banks), theme mapping to
+the supply-chain bottleneck and where the margin sits, and driver
+falsification — name what else must be true if the headline driver is
+right, then check the cross-section. Everything in it is UNTESTED
+(H-094…H-103), he publishes no track record, and its most mechanical
+component already failed alone (DXY gate, H-015).
+
+**Use it for:**
+
+1. **Regime context before a big allocation.** Before lump cash,
+   a large tranche, or a portfolio-level change, run his liquidity
+   tells beside our tested credit gate. The output is dated facts
+   and "orderly or panic?", not a deploy/don't-deploy call.
+2. **Mapping a new theme.** When a theme is real but the obvious
+   winner is crowded, map the chain to the constraint, ask where
+   the margin sits and whether it's moving, and name who breaks
+   first. Matveev does the filing-level backlog work; Joe adds the
+   macro overlay and margin-location question.
+3. **Challenging a thesis we already hold.** Driver falsification
+   is his best habit and the main reason the skill exists. Run it
+   on our own dip buys and holds: if our story is right, what else
+   must be true in backlog, deal terms, or the cross-section?
+   Flags it surfaces become dated checks (e.g. a flat backlog
+   becomes the print to read before tranche 2), not verdicts.
+4. **Generating leads.** Watchlist names, bottlenecks nobody is
+   covering, social crowdedness as a question. Leads then go
+   through Lynch for quality and the ledger for timing, like any
+   other lead.
+
+**Never use it for:**
+
+- **Entry timing.** He has no triggers, stops or levels, and his
+  liquidity intuition points the wrong way on our best test:
+  credit widening is when the fresh −20% dip paid (H-004), while
+  his warning setup would watchlist exactly that entry. Dec 17
+  2026 is the worked example — his regime read said watchlist
+  everything, the tested gate said the MSFT tranche stands, and
+  the tested gate governs. State the disagreement; don't average it.
+- **Sizing.** One sized position in 173 posts, premium vs notional
+  unstated. Sizing stays the owner's choice under the proof gate.
+- **Sell decisions.** His exits are macro feel and option expiry.
+  Sells go through the seven-item research file above; a Joe
+  regime read can open that file, never fill it.
+- **Advice on its own.** No track record, selective retrospectives,
+  funnel-shaped content. Any testable claim gets its H-094…H-103
+  row cited as UNTESTED, and a name it likes is watch-only until
+  Lynch plus a tested trigger say otherwise.
+
+The skill points back here as its governing entry point, and its
+checklist ends by handing the result to this proof gate.
 
 Legacy panels (`stocks-advisor`, `stocks-advisor-fast` in the
 backtest repo) predate the proof gate. Their analysis can be input;
