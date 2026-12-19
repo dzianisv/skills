@@ -111,3 +111,4 @@ Anything you cannot cite, do not assert.
 - Product mention present but not dominant
 - No unnecessary complexity
 - Every mechanism described was verified in source code, not inferred from context
+- Every number in the draft was recomputed from its source in this run — a figure carried from an earlier draft or an old audit is re-verified before it ships (Dec 19, 2026 — retro: the DeFi story v1 shipped Storm −1.8% instead of −6.8%, USDR stuck rows −38.8% instead of −96.7%, and missed rows incl. Beefy mooAlienBase +47.4%; Grok caught them and the draft needed a full re-review)
