@@ -155,6 +155,57 @@ the index is above a rising 30-week MA, then lump — P(underwater
 at 12m) 2% vs 29% for lumping now, n=100, chart and table in the
 attached doc" passes, with the doc actually attached.
 
+### "Convince me" — one self-contained case (Den, Dec 18 2026)
+
+Den: "when I ask you convince me you didn't do that in a good
+way." The failure, Dec 17–18: the MSFT/TSM case was argued in
+scattered chat lines off the Dec 16 prices ($422, "18x") while the
+price had moved to $452; the call flipped buy → skip → buy inside
+a day; and the TSM January gate moved only after he pushed. A case
+he has to assemble himself from fragments across a day of chat has
+failed even when each fragment was right.
+
+Trigger: "convince me", "why buy", "why now", "you didn't
+convince me", or any pushback on a standing recommendation. When
+triggered, stop re-sending fragments and re-sending the ticket.
+Deliver ONE case — one document or one message — with all five
+parts, in this order:
+
+1. **Price table, dated now.** Trigger price + date, recent low +
+   date, current price, % off the trailing high, % above the low.
+   Every number re-checked this session. Every multiple or
+   valuation number in the case is recomputed at the current
+   price, or labelled with the price it was computed at. A
+   valuation claim carried over from an older price is banned:
+   "18x" computed at $422 and repeated at $452 is a false claim,
+   not a rounding.
+2. **Why now — at most three reasons,** each labelled with its
+   proof type: [book — title + author], [our test — exact cell,
+   n, OOS period], [filing fact — dated], or [judgment]. A reason
+   that cannot be labelled does not go in. Book and test stay in
+   separate items (proof-gate rule 8).
+3. **The strongest case against — at most three reasons, honest,**
+   no strawman. It must name what waiting buys: the specific
+   upcoming print, filing or check and its date. And what waiting
+   costs: test numbers only when the exact variant — this delay,
+   this setup — was tested; otherwise the word "untested".
+4. **What changed since the plan was made.** Price move, new
+   filings, audit or ledger verdict changes — listed, dated. If
+   the recommendation itself changed, name the change and the new
+   evidence that caused it. A flip with no new evidence is banned:
+   pushback is not evidence, and the owner's skepticism is not
+   evidence (the Dec 17 skip was exactly that, and was withdrawn).
+5. **One decision, and the one thing that changes it.** A single
+   ticket at the current price, and the single named event or
+   number that reverses the call. No menu of options in place of
+   the decision.
+
+Standing rule attached to this protocol: **never repeat a ticket
+without re-pricing it in the same session.** A ticket carries its
+price and date; if the price moved, the share count and the total
+are recomputed before the ticket is sent again. A stale ticket is
+a stale claim.
+
 ### Pre-send checklist — run it on your own draft
 
 For each suggestion in the draft: proof shown, not just cited —
@@ -164,7 +215,9 @@ verdict, what's still unproven? Hash only as a footnote? If the
 draft is a short chat recap, does it link or attach the proof
 document, and does every line carry its headline probability?
 Ledger row checked, and not FAIL? Exact parameters, not a neighbor?
-Choice labelled as choice?
+Choice labelled as choice? If the owner asked "convince me" (or
+pushed back on a standing call): the five-part case above, in one
+place, with every price re-checked this session?
 
 Then check every book claim in the draft the same way, because
 that's the one that slipped through on Dec 17. Did you open the
