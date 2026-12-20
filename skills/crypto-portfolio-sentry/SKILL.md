@@ -18,6 +18,307 @@ Two layers, both daily:
    against the story. The cron body carries the owner's position list
    (never in this skill — private numbers stay out of the public repo).
 
+This skill is the book of record for three jobs:
+
+1. **Live snapshot** — what is held now (`scripts/positions.py`, plus
+   the discovery and cross-check rules below).
+2. **Monitoring** — the daily broken-story watch (`scripts/watch.py`,
+   `scripts/news.py`).
+3. **History audit** — realized yield (`scripts/history_audit.py`).
+
+`defi-portfolio-manager` is the weekly decision layer (assess, research,
+tickets). It does not keep its own book. It reads the live snapshot
+and the realized-yield history from this skill. It does not read
+`crypto-portfolio` or `defi-pnl` — those are folded here.
+
+## Live snapshot
+
+A snapshot answers "what is in the wallets now". It is not the history
+audit and not a rebalance. One row per position:
+
+`Wallet, Protocol, Type, Pool, Asset, Balance, USD Value, Note`
+
+**Completeness and valuation are different jobs.** DeBank's browser
+profile is the widest EVM position list. Per-venue APIs own the
+number. Zerion is the automated cross-check, not the primary list.
+
+| Chain / venue | Completeness | Valuation |
+|---|---|---|
+| EVM protocols | DeBank in the browser: `https://debank.com/profile/<address>` (claude-in-chrome / chrome-use). Never `api.debank.com`. | The protocol's own NAV (ERC-4626 `convertToAssets`, Morpho assets, Solend `cTokenExchangeRate`, and so on). A DeBank or Rabby price is never a receipt-token NAV — DeBank has printed sUSDe at $1.00 against a $1.26 redemption and syrupUSDC at $1.00 against $1.19. |
+| Anything the registry misses | Same DeBank read. A protocol on DeBank and absent from `positions.py` / Zerion is a coverage gap. Name it. Do not drop it. Standing example: Lighter. | Per-venue API if one exists; otherwise the row stays, value unknown, with the reason. |
+| Solana | Zerion, plus `positions.py` (both token programs, Solend obligations, fragSOL, jlUSDS). DeBank's Solana coverage is partial. | Jupiter `https://lite-api.jup.ag/price/v3?ids=<mints>` (`usdPrice`) only for tokens Zerion left unpriced. fragSOL and Solend still price at their redemption rates in `positions.py`, never at 1×. |
+| TON | swap.coffee `GET https://backend.swap.coffee/v1/ton/wallet/<addr>/balance` and `GET https://tokens.swap.coffee/api/v3/accounts/<addr>/jettons` (~1 req/s). DeBank has no TON. Receipt jettons are the position list. | Cross-check every jetton price with TonAPI. Divergence over 5% → TonAPI wins and the note says so. Storm SLP still prefers the Storm vault rate. |
+| Hyperliquid | DeBank lists it. Zerion does not see it. | HL info API only. Perp marks and vault equity. Spot: `l2Book` on `@<pair index>` from `spotMeta` (`universe[].index`, not the array position). Stables at $1. A token with no price anywhere is unknown, not a silent $0. |
+| AsterDEX | Invisible to both DeBank and Zerion (off-chain engine). | No keyless read. `accountPrivacy: enabled` blocks the public RPC. A V3 read (`GET fapi.asterdex.com/fapi/v3/balance` and `positionRisk`) needs an API-wallet EIP-712 signature; that key can trade, so it is not wired here. Without it the rows are a manual snapshot, dated, and stale after 7 days. |
+
+`scripts/positions.py` remains the daily machine-readable lister
+(registry, Morpho, Merkl, HL, TonAPI, Solana). `scripts/zerion_positions.py`
+is the Zerion cross-check (`ZERION_API_KEY` in the environment, Basic
+auth, key as the username). Reconcile per-wallet totals: within 3% is
+price drift. A protocol on DeBank and missing from both scripts is a
+gap, not a rounding error. The cross-check rules are offline-tested:
+
+```bash
+python3 -m unittest scripts/test_snapshot_crosscheck.py
+```
+
+Perp rows on the Google Sheet use **margin** as the position value,
+with unrealized P&L in the label, not added to the value. Aster
+cross-margin position rows are $0 because the margin is already on
+the Futures Account row. `positions.py` still reports Hyperliquid
+current value as margin + unrealized P&L — say which basis a total
+uses.
+
+### Data-integrity rules
+
+1. **Zerion is eventually consistent.** The same request seconds apart
+   returns different sets (rewards flicker). Fetch twice and union by
+   position id.
+2. **Receipt tokens are not a second copy of the deposit.** With
+   `filter[positions]=no_filter`, Zerion can return both the Maple
+   position and the syrupUSDC wallet token (observed +$9.2k phantom).
+   Known receipts (`syrupUSDC`, `syrupUSDT`, `jUSDC`, `fUSDT`, `fUSDC`,
+   `sUSDe`, `stETH`, `wstETH`, `xGRAIL`) are dropped when that protocol
+   position is present, and relabeled to the protocol when it is not.
+3. **swap.coffee prices on thin receipts go stale** (USDT-SLP quoted
+   +8% versus TonAPI). Over 5% divergence, TonAPI wins. Never silently
+   trust one graph for an LP receipt. Sentry redemption rates (Storm,
+   fragSOL, ERC-4626) still outrank both.
+4. **Hyperliquid spot marks.** `spotMetaAndAssetCtxs` returns `ctxs`
+   indexed by each pair's `index` field, not by its place in
+   `universe`. Zipping `ctxs[i]` to `universe[i]` prices a token off
+   the wrong market (a draft priced UPUMP at $46,800 and MAX at $3.9M).
+   `positions.py` uses `l2Book` on `universe[].index` and does not zip
+   those arrays. Do not add a zip. A missing price is unknown. Do not
+   revive the old "no perp oracle ⇒ $0" rule — it zeroed a real UPUMP
+   balance (~$644 on 2026-07-10).
+5. **Snapshot dust.** The snapshot CSV drops rows under $0.50, except
+   wallets marked keep-all-dust, where a real sub-$0.50 balance is
+   kept because it documents state (that is how a Solend obligation
+   was first seen). This filter does not apply to scam jettons.
+6. **TON spam.** Drop a jetton that is both unverified
+   (`verification != "WHITELISTED"`) and has no price TonAPI or
+   swap.coffee will confirm. That includes `keep_all_dust` wallets.
+   "GRAM" alone is not spam — Coffee's "GRAM/USDT LP" is a real
+   position. The lister's existing keyword filter (UNLOCK, FROZEN,
+   GRAMEVENT, and the homoglyph poison token) still applies.
+
+### Updating the DeFi tab
+
+The sheet is an output. Invested amounts, PnL, and "current" prices
+never come from a previous snapshot. Aggregates are recomputed from
+the rows just fetched.
+
+Build the tab from the merged view: DeBank-discovered EVM positions,
+valued by the per-venue rule above, plus the TON and Solana API rows.
+Spreadsheet `1aunLbpNGo85WqrMHiIsy6nFUija4Lnjot-rIhE-pGU8`, tab `DeFi`.
+Write with `gws` (Sheets scope). Preserve the layout: title row 1
+`DeFi Snapshot — <date> (sources)`, header row 2, positions grouped by
+wallet, one `<label> TOTAL (<address>)` row whose value is a `=SUM()`
+of that block, then a GRAND TOTAL row. Re-read the tab immediately
+before writing — row numbers shift. Clear leftover rows when the new
+table is shorter. Mirror the grand total into the stable cell
+`DeFi!I1` (value in I1, label `GRAND TOTAL:` in H1). `Totals!C7` and
+`Totals!C11` reference `DeFi!I1`. A snapshot that only moves the
+grand-total row breaks Totals.
+
+The sheet's live price formulas live in `dzianisv/GoogleAppScripts`
+(`GoogleScript/Crypto.gs`, `quoteCoinmarketcap()`), not in this repo.
+Do not keep a second copy. The function hits CoinMarketCap's keyless
+website quote endpoint in one batched request, with retry and a
+last-known-good price. ASTER is CMC id 36341, not CoinGecko's `astar`.
+TON/Toncoin is CMC id 11419 (the symbol there is now "GRAM"); that id
+is the accepted mapping. TRUMP has no reliable CMC or GOOGLEFINANCE
+quote — a sheet price for it is a confirmed manual figure, not a live
+formula.
+
+### Snapshot gaps (do not hide them)
+
+- **Lighter.** DeBank shows it; Zerion does not. A public read exists
+  (`GET https://mainnet.zklighter.elliot.ai/api/v1/account?by=l1_address&value=<addr>`)
+  but the cross-margin fields (`available_balance`, `collateral`,
+  per-position initial margin) are not pinned to "cash the investor
+  can withdraw". Do not auto-sum them. Carry a dated manual figure
+  until that relationship is verified. A July 2026 DeBank print
+  (~$595 on one wallet) is stale, not a current balance.
+- **AsterDEX.** Privacy mode blocks a keyless read. The credentialed
+  V3 module is not wired: the API-wallet key can trade. A 2026-07-10
+  manual snapshot (ASTER $3,322.32, USDC $964.17, LINEA $83.16, token
+  quantities unknown for ASTER and LINEA) is stale. Re-read by hand
+  each snapshot. Do not confuse it with a Hyperliquid ASTER perp.
+- **swap.coffee staking** needs a TON-proof (a wallet signature).
+  Staked TON is visible here only as a receipt jetton.
+- **FIVA yield tokens.** A matured YT jetton priced at $0 can still
+  have unclaimed pre-maturity yield on the FIVA dashboard
+  (`app.thefiva.com`). No public REST path found
+  (`api2.thefiva.com` user/rewards/claimable routes 404). That claim
+  is a manual check, not a $0 proof.
+- **Solend** in this skill is the tx-history share reconciliation in
+  `positions.py` (the obligation `depositedAmount` field is stale).
+  Do not replace it with a `marketValue` read from the obligation
+  account.
+
+## History audit (realized yield)
+
+When asked to audit, review, or "run over" vault/LP history, or to
+compute realized yield, use this mode. Print one row per position
+(open and closed) with exactly these columns, in this order:
+
+| Wallet (label + address) | Chain | DeFi app | Vault name + link | Asset type | Deposited (date) | Withdrawn (date or "open") | Amount deposited (USD) | PnL (USD, %, APY) |
+|---|---|---|---|---|---|---|---|---|
+
+- PnL = withdrawn + rewards + compensation + current value − deposited.
+  APY is annualized over the holding period (dollar-day weighted when
+  several rows are blended). A same-day round trip uses one day.
+- Below the table: totals (deposited, PnL, yield PnL, blended APY)
+  and data gaps. Unknown fields say "unknown" and why.
+- Also save the same rows as a CSV (`scripts/history_audit.py --out`).
+- Never invent a number. An unpriced reward stays on the row as
+  unknown. It is not forced to $0 and the row is not dropped.
+
+```bash
+python3 scripts/history_audit.py --ledger ledger.json --now <unix> --out audit.csv
+python3 scripts/history_audit.py --fetch --evm <addr> --ton <addr> --sol <addr> \
+    --label <addr>:<name> --now <unix> --out audit.csv
+```
+
+Addresses and labels come from the command line only. `--now` is the
+caller-supplied "as of" timestamp for open-position APY. There is no
+pinned clock and no wallet-specific expected balance in the tests.
+
+### Method (wallet boundary)
+
+Two stages. Stage 1 is a flat transfer ledger. Stage 2 attributes
+positions from that ledger.
+
+Cluster mode is the default for a connected book: every `--label`
+address is one entity. A transfer from one owned wallet to another
+nets to zero and is not a gain or a loss. Single-wallet mode
+(`--no-cluster`) is only for a wallet that does not move funds to
+the others.
+
+A rotation (stable → vault A → stable → vault B) never leaves the
+book, so it is not capital in or capital out. Vault A's withdrawal
+cancels its deposit inside the position row; only the yield remains.
+
+Conservation, checked on every run that is fully priced:
+
+```
+anchor = idle stables + open yield-position value + capital_out − capital_in
+```
+
+Capital in/out is stables that cross the book boundary: an external
+EOA, or a bridge in the registry. A protocol contract is not capital.
+If `|anchor − stable PnL| > $0.01`, the difference is an explicit
+**Unattributed** row, not a silent bucket. Directional positions
+(stETH, fragSOL, TON-SLP) are reported and excluded from that
+stable anchor. Priced non-stable reward tokens (STG, AERO, …) sit
+on the position row and are named in the gaps as outside the stable
+anchor. If any stable or open position is unpriced, the anchor is
+not closed and the report says so — it does not invent the residual.
+
+If a live idle-stable read is passed (`--idle-rpc`) and it disagrees
+with the ledger by more than `max($500, 3%)`, the script exits
+non-zero and prints `refusing to emit a PnL number`.
+
+### Chains
+
+| Chain | History |
+|---|---|
+| Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche | Blockscout v2, then v1, then Rabby. The fuller successful source wins. |
+| TON | TonAPI account events, cursor `next_from` / `before_lt`. `USD₮` is normalized to USDT. |
+| Solana | `getSignaturesForAddress` with a `before` cursor, then `getTransaction`. A null `getTransaction` is a failed fetch, not a skipped signature. |
+| Hyperliquid | `userNonFundingLedgerUpdates` vault deposit/withdraw plus `userVaultEquities`. The ledger method has no cursor; missing deposits are a gap. |
+| re.al | **No fetcher.** Halted July 2025. A LayerZero send toward chain 237 is recorded on the source chain and flagged unverified. Do not invent a redeemed balance. |
+
+### History fetching
+
+A full page is never the whole history.
+
+- Blockscout v2 follows `next_page_params`. HTTP 403 is a failure,
+  not an empty wallet.
+- Blockscout v1 walks `page` / `offset` (page size 100). If a later
+  page repeats an earlier page, the source is **truncated** and its
+  rows are discarded. The old one-shot 10k page is not used.
+- Rabby `GET https://api.rabby.io/v1/user/all_history_list` is paged
+  with `start_time` (exclusive upper bound) until a short page. A
+  page that does not advance is truncated.
+- The successful source with the most distinct transactions is kept.
+  A tie goes to the source that priced more rows. A shorter Blockscout
+  extract does not hide transfers Rabby has. If every source fails,
+  the chain is incomplete, not "no activity".
+- `api.debank.com` is not called. Rabby history is transfers only.
+  A per-transfer `price` may price a reward token at claim time.
+  A Rabby/DeBank price is never a receipt-token NAV (sUSDe, syrupUSDC,
+  vault shares). Stables in the address map are face value $1.
+- Requests send `User-Agent: crypto-portfolio-sentry/1.0`. A 403 from
+  a public RPC or explorer is a filter/UA problem until proven
+  otherwise.
+
+### Labeling, rewards, compensation
+
+DeFi app comes from `scripts/protocol_registry.json`: chain + contract
+address → protocol, vault name, asset type. The token symbol is not
+consulted. A symbol that starts with `moo` is not Beefy, and a symbol
+that starts with `yv` is not Yearn, unless that contract is in the
+registry as that protocol. An address with no entry is **Unidentified**
+and still listed, with a gap. The Silo share
+`0x583912292928aa54244f2bb5422daf268e7be77f` (silo
+`0xeb42de7d17dfaffd03af48c2a51c3fb7274d3396`) is Silo. Morpho oevUSDC
+`0x68aea7b82df6ccdf76235d46445ed83f85f845a3` is Morpho. Beefy CLM
+receipts (`rcow…`) are Beefy (CLM) by address.
+
+Inflows from the Merkl distributor
+`0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae` are rewards. They are
+priced (stable face value, or the transfer's claim-time price) and
+kept. They are not zeroed and not dropped. A Merkl breakdown whose
+`reason` is `resolv-compensation` is compensation on the exmUSDC
+vault `0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e`, same link as
+`positions.py`. The row shows deposited, recovered, compensation,
+current, and net as separate figures in the notes. Compensation is
+not a second profit line and not blended into ordinary pool yield.
+A stuck vault (balance > 0, withdrawable 0) stays "open"; its paper
+share value is not the current value. Pass that with `--valuations`.
+Without a valuation, current value is unknown.
+
+A reward token that is later sent out (usually a swap to stables)
+is flagged: claim-time value and swap proceeds must not both be
+counted. Spam is a URL, a domain, or a homoglyph. The words reward,
+claim, and redeem are not spam.
+
+### Tests
+
+Offline, fixture-based, no network, no wallet-specific expected balance:
+
+```bash
+python3 -m unittest scripts/test_history_audit.py
+```
+
+The reconciliation fixture rebuilds the positions a Blockscout-only,
+four-chain, symbol-substring pass missed or mislabeled: AlienBase on
+Base (~+$1,422), Beefy vaults including CLM, Stargate on Avalanche
+with STG rewards, Pearl USDC/USDR on Polygon, the USDR send toward
+re.al (flagged, not invented), Silo not labeled Beefy, Morpho oevUSDC
+not labeled Yearn, the $5,110.46 Merkl compensation on exmUSDC, and
+TON (Storm, EVAA) and Solana (Solend, Jupiter, fragSOL) positions.
+Wallets in the fixture are synthetic.
+
+### Still not recoverable from this script
+
+- re.al balances after the halt. Source-chain LayerZero sends only.
+- AsterDEX and Lighter. Account privacy; no keyless read.
+- Concentrated-liquidity NFT math (tick / `sqrtPriceX96`). USD is
+  taken from the stable legs in the history. If the indexer omits
+  those legs, the position is a gap, not a guessed value.
+- A reward token sold for stables needs the resale gap reviewed; the
+  script does not yet drop one of the two legs automatically.
+- Solend cToken mints and reward-gauge addresses that are not in
+  `protocol_registry.json` stay Unidentified until the address is
+  added. They are still listed. Do not guess them from the symbol.
+- The daily lister (`positions.py`) is a separate path. It still
+  does not paginate Base history. Realized-yield questions use
+  `history_audit.py`.
+
 ## Watchlist (protocols, not positions)
 
 | Asset | Story that must hold | What breaks it |
@@ -44,9 +345,11 @@ Fluid fUSDT EXITED Dec 6 (USDT back in B3); Maple B3 EXITED Dec 5
 NOT in any withdrawal queue — a Dec 6 request was sent from the
 wrong (Base) wallet and queued nothing. Never report L3 Maple
 queued/settled until USDC lands on L3 Ethereum and the amount is
-verified live. Beefy / Seamless / Velodrome are historical only:
-no registry contracts and no news feed cover them (only SEAM dust
-is named) — a live balance there is a manual check, not a row.
+verified live. Beefy / Seamless / Velodrome have no daily
+balance row and no news feed (only SEAM dust is named) — a live
+balance there is a manual check, not a watch.py row. History
+audits label the vaults that are in `scripts/protocol_registry.json`
+by contract address.
 
 Collateral behind the loans (BTC, ETH, XRP for Maple) matters only
 through the story: a price crash is not a break by itself —
@@ -309,7 +612,7 @@ posture. Approximations are labelled plainly ("≈", "net flow").
 | Fluid fUSDT (B3, exited Dec 6, 2026 — method kept for re-entry) | tx-sum: net USDT to FluidLiquidityProxy `0x52aa899454998be5b000ad077a46bbe360f4e497` | $14,633.00 net (15,633 dep 2026-06-25 − 1,000 redeemed 2026-08-19) |
 | sUSDe (L3) | tx-sum: net USDe to StakedUSDe `0x9d39A5DE30e57443BfF2A8307A4256c8797A3497` | $2,886.63 USDe staked 2026-01-04 (2,376.84 sUSDe minted) |
 | stETH (L3) | tx-sum: net mints from 0x0 + DefiLlama historical ETH price at first mint (noon UTC) | 1.3871 ETH ≈ $6,150.14 (minted 2025-09-11, ETH $4,433.65) |
-| Morpho exmUSDC (L3, Base) | n/d — Base deposit history unfetchable keyless | Base Blockscout Cloudflare-blocked; Base publicnode needs an archive token |
+| Morpho exmUSDC (L3, Base) | history audit, not this lister — Base Blockscout is often 403; `history_audit.py` falls back to Rabby history | Daily lister still has no paginated Base tokentx. Realized yield uses History audit. |
 | Hyperliquid HLP (L3) | protocol API: HL ledger `vaultDeposit` − `vaultWithdraw` | $5,000.00 (2,000 + 3,000 on 2025-10-25) |
 | Hyperliquid spot (HYPE/USOL/UPUMP) | protocol API: net buy fills | L3 HYPE $4,602.78, USOL $2,499.82; L1 HYPE $2,249.98, UPUMP $1,750.00 |
 | Hyperliquid perps (JUP/ASTER) | current margin | labelled "(current margin)" |
@@ -1031,9 +1334,10 @@ in-page. Never sign or send anything for a read.
   1.302 / par 1.0 floors. An obligation holds up to 10 deposit
   entries — read them all, not just entry 0.
 - Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback. **Null-fetch hole (Dec 5, 2026 follow-up fix):** a `getTransaction` returning a null result was silently skipped without counting as a failed fetch, so an incomplete history passed as verified — one full run dropped the Sep 10, 2025 deposit tx and printed the live $16,666 cUSDC position as $0 ("stale entry"). A null result now counts as a failed fetch (verified=False → unpriced row). A standalone re-derivation the same evening returned the exact correct 12,800,195,893 shares, so the derivation itself is sound; the hole was fetch accounting only.
-- Morpho exmUSDC invested — n/d (Base deposit history unfetchable
-  keyless: Base Blockscout Cloudflare-blocked from this VM; Base
-  publicnode needs an archive token).
+- Morpho exmUSDC invested — the daily lister still has no paginated
+  Base tokentx (Blockscout 403). Realized yield, including the
+  Merkl compensation, is the History audit, which falls back to
+  Rabby history instead of stopping on that 403.
 - TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3
   transfers netting to 0 — mints not visible; check in the Storm
   app). DeDust / Coffee LP invested — n/d (LP deposit amounts
@@ -1240,9 +1544,12 @@ Run these only on the stated trigger, not daily:
 ## Known gaps (do not paper over)
 
 - DeBank misprices receipt tokens (sUSDe at $1.00 vs $1.26 live,
-  syrupUSDC at $1.00 vs $1.19 live) — never use DeBank for NAVs.
-  DeBank is also EVM-only (Solana/TON addresses rejected as
-  "incorrect address" — verified Dec 4).
+  syrupUSDC at $1.00 vs $1.19 live) — never use DeBank or Rabby for
+  NAVs. `api.debank.com` is not called. Rabby's public
+  `all_history_list` is allowed as a transfer history fallback
+  (EVM only; Solana and TON stay on their own RPCs). A Rabby
+  per-transfer price may price a reward token at claim time. It
+  is never a vault share price.
 - eUSD: Reserve Protocol Electronic Dollar IS CoinGecko
   `electronic-usd` (the "eusd" id is an unrelated microcap — never
   use it; it once printed $0.00001 and faked a depeg). Lybra eUSD is
@@ -1264,12 +1571,15 @@ Run these only on the stated trigger, not daily:
 - News judgment is the agent's; the script cannot catch a story that
   breaks without moving a price yet.
 - Lister gaps (positions, pools, yield, risks): see "Unified
-  listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT,
-  Polygon staking/USDR, DeDust/Coffee LP invested (priced via
-  TonAPI), Morpho APY, Beefy/Seamless/Velodrome (historical,
-  uncovered).
-- The positions Sheet and the DeFi article are write-ups built
-  FROM this skill's output, never inputs to it: no Sheet ID or
-  article path lives in this skill, invested amounts never come
-  from a Sheet snapshot, and aggregates are recomputed from the
-  final rows at delivery (Accounting rules).
+  listing" — AsterDEX, Lighter, jUSDC contract, Uniswap V3 NFT
+  tick math, DeDust/Coffee LP invested (priced via TonAPI), Morpho
+  APY. Beefy / Seamless / Velodrome still have no daily balance
+  row. Realized-yield coverage for those vaults, Polygon, Avalanche,
+  TON, and Solana is the History audit, which labels by contract
+  address. re.al destination balances stay unverified.
+- The DeFi tab is an output of the live snapshot (layout and
+  `DeFi!I1` are in "Live snapshot"). It is never an input: invested
+  amounts, PnL, and current prices are recomputed from the rows
+  just fetched, not copied out of a previous snapshot.
+- `defi-portfolio-manager` decides the weekly tickets. The book it
+  assesses is this skill's snapshot and history audit.
