@@ -29,7 +29,7 @@ import time
 import urllib.request
 
 BINANCE_KLINES = "https://data-api.binance.vision/api/v3/klines"
-DEFAULT_OUT = os.path.expanduser("~/workspace/your_files/btc-volume-chart.png")
+DEFAULT_OUT = os.path.expanduser("~/.cache/alert-crypto-uptrend/btc-volume-chart.png")
 MULTIPLE = 2.0  # same threshold as watch.py VOLUME_MULTIPLE
 BASELINE_HOURS = 24
 

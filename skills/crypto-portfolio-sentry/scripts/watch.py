@@ -33,23 +33,22 @@ Quantitative checks, all keyless:
      (scripts/positions.py) reads its balance via eth_call.
      (Lybra eUSD is a different token — never confuse them.)
 
-2. Morpho vault share price (GraphQL, keyless; retires 2027-01-31,
-   replacement: GET /v0/vaults-v1/{chain_id}:{address}/state):
-   POST https://api.morpho.org/graphql
-   {"query": "query { vaultByAddress(address: \"<vault>\", chainId: 8453)
-     { state { totalAssets totalSupply } } }"}
-   share price = totalAssets/1e6 / (totalSupply/1e18).
+2. Morpho vault share price (REST, keyless). GraphQL
+   (api.morpho.org/graphql) is deprecated and retires 2027-01-31;
+   the v1 lookup also misses v2 vaults. Live reads:
+     GET https://api.morpho.org/v0/vaults-v1/{chain_id}:{address}/state
+     GET https://api.morpho.org/v1/vaults-v2/{chain_id}:{address}/state
+   share price = share_price_ray / 1e27.
    Down >1% vs yesterday -> ALERT (vault took bad debt / a haircut).
    A position's own size is never alerted on: withdrawals are the
    owner's action, only the share price is protocol-side.
 
-3. Morpho vault market utilization (same GraphQL query, allocation
-   block — reused from DefiAlerts worker/checks.py, threshold 0.90).
-   Printed, never alerted: two of this vault's markets already sit
-   above 0.90 today, and high utilization is normal in a busy lending
-   market — it means withdrawals may queue, not that money is lost.
-   The printout is the signal: if max utilization stays >0.95 for
-   days, the owner checks the withdrawal queue manually (see SKILL.md).
+3. Morpho vault market utilization (REST allocations + Blue market
+   state — threshold 0.90, reused from DefiAlerts worker/checks.py).
+   Printed, never alerted: high utilization is normal in a busy
+   lending market — it means withdrawals may queue, not that money
+   is lost. The printout is the signal: if max utilization stays
+   >0.95 for days, the owner checks the withdrawal queue manually.
 
 4. Hyperliquid HLP vault equity (keyless; --hlp WALLET:VAULT, repeatable):
    POST https://api.hyperliquid.xyz/info
@@ -77,6 +76,7 @@ and nothing is sent.
 
 Usage:
     python3 watch.py [--state PATH] [--test-notify] [--hlp WALLET:VAULT]
+                     [--morpho CHAIN:VAULT]
 
 Prints status lines, and ALERT lines when a check fires.
 State defaults to ~/.cache/crypto-portfolio-sentry/state.json.
@@ -107,9 +107,10 @@ DEFILLAMA_URL = (
     "ethereum:0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84,"  # stETH
     "ethereum:0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"   # WETH
 )
-MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
-MORPHO_VAULT = "0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"  # ExtraFi XLend USDC, Base
-MORPHO_CHAIN = 8453
+MORPHO_API = "https://api.morpho.org"
+# Default watched vault (public protocol contract, not a user wallet).
+# Override or add vaults with --morpho CHAIN:VAULT.
+DEFAULT_MORPHO = "8453:0x23479229e52Ab6aaD312D0B03DF9F33B46753B5e"
 HYPERLIQUID_INFO = "https://api.hyperliquid.xyz/info"
 DEFAULT_STATE = os.path.expanduser("~/.cache/crypto-portfolio-sentry/state.json")
 
@@ -189,32 +190,63 @@ def notify(state, text):
     return f"SENT: {r.stdout.strip()}"
 
 
-def morpho_vault():
-    """(share price in USDC, [(collateral symbol, utilization), ...]).
+def _morpho_get(path):
+    return fetch_json(MORPHO_API + path)
 
-    Utilization per underlying market, from the same GraphQL query
-    (DefiAlerts worker/checks.py reads the same field). A market with
-    no collateral asset (the idle/USDC slice) reports None and is
-    skipped.
+
+def morpho_vault(chain, vault):
+    """(share price, withdrawable, version, [(label, utilization), ...]).
+
+    Tries Vault V1 REST first, then Vault V2. GraphQL is not used.
+    Utilization = total_borrow_assets / total_supply_assets per
+    allocated Blue market. Idle/zero-supply markets are skipped.
     """
-    q = (
-        f'query {{ vaultByAddress(address: "{MORPHO_VAULT}", '
-        f"chainId: {MORPHO_CHAIN}) {{ state {{ totalAssets totalSupply "
-        "allocation { market { collateralAsset { symbol } "
-        "state { utilization } } } } } }"
-    )
-    d = fetch_json(MORPHO_GRAPHQL, {"query": q})
-    st = d["data"]["vaultByAddress"]["state"]
-    assets = float(st["totalAssets"]) / 1e6
-    supply = float(st["totalSupply"]) / 1e18
+    selector = f"{chain}:{vault}"
+    version = "v1"
+    try:
+        st = _morpho_get(f"/v0/vaults-v1/{selector}/state")["data"]
+    except Exception:
+        st = _morpho_get(f"/v1/vaults-v2/{selector}/state")["data"]
+        version = "v2"
+    ray = st.get("share_price_ray")
+    if ray is not None:
+        share = float(ray) / 1e27
+    else:
+        assets = float(st["total_assets"])
+        supply = float(st["total_supply"])
+        share = assets / supply if supply else None
+    withdrawable = st.get("withdrawable_assets")
     utils = []
-    for a in st.get("allocation") or []:
-        m = a.get("market") or {}
-        sym = (m.get("collateralAsset") or {}).get("symbol")
-        u = (m.get("state") or {}).get("utilization")
-        if sym and u is not None:
-            utils.append((sym, float(u)))
-    return assets / supply, utils
+    if version == "v1":
+        try:
+            alloc = _morpho_get(f"/v0/vaults-v1/{selector}/allocations")
+            rows = (alloc.get("data") or {}).get("allocations") or []
+        except Exception:
+            rows = []
+        for a in rows:
+            mid = a.get("market_id")
+            if not mid:
+                continue
+            try:
+                mst = _morpho_get(
+                    f"/v0/blue/markets/{chain}:{mid}/state")["data"]
+                supply = float(mst.get("total_supply_assets") or 0)
+                borrow = float(mst.get("total_borrow_assets") or 0)
+            except Exception:
+                continue
+            if supply <= 0:
+                continue
+            label = mid[:10]
+            try:
+                meta = _morpho_get(
+                    f"/v0/blue/markets/{chain}:{mid}")["data"]
+                coll = meta.get("collateral_token") or ""
+                if coll:
+                    label = coll[:10]
+            except Exception:
+                pass
+            utils.append((label, borrow / supply))
+    return share, withdrawable, version, utils
 
 
 def hlp_equity(wallet, vault):
@@ -260,6 +292,10 @@ def main():
                     metavar="WALLET:VAULT",
                     help="check one Hyperliquid vault's equity for one "
                          "wallet (repeatable)")
+    ap.add_argument("--morpho", action="append", default=[],
+                    metavar="CHAIN:VAULT",
+                    help="Morpho vault to watch, chain id and address "
+                         "(repeatable; default: the documented USDC vault)")
     args = ap.parse_args()
 
     try:
@@ -336,37 +372,61 @@ def main():
         print("stETH/ETH ratio: price missing, skipped")
 
     # --- Morpho vault share price (non-fatal) + utilization ---
-    try:
-        sp, utils = morpho_vault()
-        old_sp = state.get("morpho_share_price")
-        if old_sp is None:
-            print(f"Morpho exmUSDC share price: {sp:.4f} (baseline stored)")
-        else:
-            chg = sp / old_sp - 1
-            if chg < -VAULT_DROP:
-                alert(state, "vault-morpho",
-                      f"Morpho exmUSDC share price DOWN {chg*100:.1f}% in a day "
-                      f"({old_sp:.4f} -> {sp:.4f}) — vault may have taken bad debt.")
+    morpho_specs = args.morpho or [DEFAULT_MORPHO]
+    state.setdefault("morpho_share_prices", {})
+    if not isinstance(state.get("morpho_share_prices"), dict):
+        state["morpho_share_prices"] = {}
+    for spec in morpho_specs:
+        try:
+            chain_s, vault = spec.split(":", 1)
+            chain = int(chain_s)
+        except ValueError:
+            print(f"MORPHO ERROR: bad --morpho spec {spec!r}, want CHAIN:VAULT")
+            continue
+        key = f"{chain}:{vault.lower()}"
+        try:
+            sp, withdrawable, version, utils = morpho_vault(chain, vault)
+            old_sp = state["morpho_share_prices"].get(key)
+            default_key = (DEFAULT_MORPHO.split(":", 1)[0] + ":"
+                           + DEFAULT_MORPHO.split(":", 1)[1].lower())
+            if old_sp is None and key == default_key:
+                old_sp = state.get("morpho_share_price")
+            tag = f"Morpho {version} {vault[:10]}…"
+            if sp is None:
+                print(f"{tag}: share price missing, skipped")
+                continue
+            if old_sp is None:
+                print(f"{tag} share price: {sp:.4f} (baseline stored)")
             else:
-                clear(state, "vault-morpho")
-                print(f"Morpho exmUSDC share price: {sp:.4f} ({chg*100:+.2f}%) OK")
-        state["morpho_share_price"] = sp
-        if utils:
-            top = max(utils, key=lambda t: t[1])
-            detail = ", ".join(f"{s} {u*100:.1f}%" for s, u in sorted(utils))
-            prev_max = state.get("morpho_max_utilization")
-            trend = (f" (was {prev_max*100:.1f}%)" if prev_max is not None else "")
-            print(f"Morpho utilization: max {top[1]*100:.1f}% ({top[0]}){trend} — {detail}")
-            if top[1] > UTILIZATION_WATCH:
-                print(f"UTILIZATION HIGH: {top[0]} market at {top[1]*100:.1f}% "
-                      "(>90%) — withdrawals from that market may queue; "
-                      "watch only, not an alert.")
-            state["morpho_max_utilization"] = top[1]
-        else:
-            print("Morpho utilization: no market data returned")
-    except Exception as e:
-        print(f"MORPHO ERROR: {e} (GraphQL retires 2027-01-31; "
-              "REST fallback: GET /v0/vaults-v1/8453:<address>/state)")
+                chg = sp / old_sp - 1
+                if chg < -VAULT_DROP:
+                    alert(state, f"vault-morpho-{key}",
+                          f"{tag} share price DOWN {chg*100:.1f}% in a day "
+                          f"({old_sp:.4f} -> {sp:.4f}) — vault may have taken bad debt.")
+                else:
+                    clear(state, f"vault-morpho-{key}")
+                    print(f"{tag} share price: {sp:.4f} ({chg*100:+.2f}%) OK")
+            if withdrawable is not None and str(withdrawable) == "0":
+                print(f"{tag} withdrawable_assets 0 — no instant redeem")
+            state["morpho_share_prices"][key] = sp
+            if key == default_key:
+                state["morpho_share_price"] = sp
+            if utils:
+                top = max(utils, key=lambda t: t[1])
+                detail = ", ".join(f"{s} {u*100:.1f}%" for s, u in sorted(utils))
+                prev_max = state.get("morpho_max_utilization")
+                trend = (f" (was {prev_max*100:.1f}%)" if prev_max is not None else "")
+                print(f"Morpho utilization: max {top[1]*100:.1f}% ({top[0]}){trend} — {detail}")
+                if top[1] > UTILIZATION_WATCH:
+                    print(f"UTILIZATION HIGH: {top[0]} market at {top[1]*100:.1f}% "
+                          "(>90%) — withdrawals from that market may queue; "
+                          "watch only, not an alert.")
+                state["morpho_max_utilization"] = top[1]
+            else:
+                print(f"{tag} utilization: no market data returned")
+        except Exception as e:
+            print(f"MORPHO ERROR: {spec}: {e} "
+                  "(REST v1 /v0/vaults-v1/.../state, v2 /v1/vaults-v2/.../state)")
 
     # --- Hyperliquid HLP vault equity (non-fatal) + APR print ---
     for spec in args.hlp:
