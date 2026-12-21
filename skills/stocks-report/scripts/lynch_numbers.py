@@ -16,10 +16,10 @@ takes exactly one growth input — the forecast — and no second one. The scrip
 also prints the market-implied growth (price ÷ forward EPS): the growth rate
 the market prices in at the current price, next to the analysts' forecast
 growth — a derived read-out from the same inputs, not a second growth input
-(Dec 3, 2026, Den: the report must print both what growth analysts expect
+(Dec 3, 2026, owner: the report must print both what growth analysts expect
 and what growth the market expects at the current price).
 
-PEG range (Dec 3, 2026, Den: the range is standard; PEG 1.0 is the standard
+PEG range (Dec 3, 2026, owner: the range is standard; PEG 1.0 is the standard
 fair price): pass --fwd-eps-low / --fwd-eps-high (the Yahoo +1y consensus
 low/high forward EPS) and the script also prints the PEG and fair-price
 range at constant growth. The range comes from the EPS spread only — Yahoo
@@ -27,7 +27,7 @@ publishes no spread for the growth rate, so the range is the floor on the
 true analyst disagreement, not the full range: a pessimist gives both lower
 EPS and lower growth.
 
-Dividend-adjusted fair (Dec 3, 2026, Den — the CMCSA $2.18 fair): when
+Dividend-adjusted fair (Dec 3, 2026, owner — the CMCSA $2.18 fair): when
 --yield is given, the script also prints the dividend-adjusted fair
 prices: forward EPS x (growth + yield) at div-adj PEG 1.0 / 0.5 / 2.0.
 That is the same formula with the yield included, exactly as the
@@ -47,7 +47,12 @@ Usage:
 """
 
 import argparse
+import os
 import sys
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lynch_guard import NA_TEXT, depressed_eps_reason  # noqa: E402
 
 
 def fail(message):
@@ -89,14 +94,55 @@ def main():
                              "'Yahoo earnings estimates +1y, Dec 2026'")
     parser.add_argument("--yield", dest="div_yield", type=float, default=None,
                         help="dividend yield in percent, for div-adj PEG")
+    parser.add_argument("--trailing-eps", type=float, default=None,
+                        help="trailing GAAP EPS in $ — <= 0 trips the "
+                             "depressed-EPS guard")
+    parser.add_argument("--base-eps", type=float, default=None,
+                        help="reported annual EPS ~3 fiscal years back — a "
+                             "forward EPS below it trips the guard")
+    parser.add_argument("--base-eps-label", default=None,
+                        help="label for --base-eps, e.g. FY2023")
+    parser.add_argument("--cyclical", default=None,
+                        help="industry label when the name is a Lynch cyclical "
+                             "— PEG fair value is then not printed")
+    parser.add_argument("--eps-cagr", type=float, default=None,
+                        help="multi-year EPS CAGR in percent (e.g. 3y, from "
+                             "analyst-peter-lynch lynch_metrics.py) — <= 0 "
+                             "trips the guard")
     args = parser.parse_args()
 
     if args.price <= 0:
         fail("--price must be positive, got %s" % args.price)
-    if args.fwd_eps <= 0:
-        fail("--fwd-eps must be positive, got %s" % args.fwd_eps)
-    if args.growth <= 0:
-        fail("--growth must be positive, got %s" % args.growth)
+    guard = depressed_eps_reason(args.fwd_eps, args.trailing_eps,
+                                 args.growth, args.eps_cagr,
+                                 args.base_eps, args.base_eps_label,
+                                 args.cyclical)
+    if guard:
+        # Turnaround / cyclical at depressed or falling EPS: PEG fair value is
+        # invalid (Lynch, One Up On Wall Street, Ch. 7). Print the inputs and
+        # the reason — never a fair price or a level derived from one.
+        print("%s — price %s" % (args.ticker, args.price_date))
+        print("  inputs:")
+        print("    price        %s (%s)" % (money(args.price), args.price_date))
+        print("    forward EPS  %s (%s)" % (money(args.fwd_eps), args.eps_source))
+        if args.trailing_eps is not None:
+            print("    trailing EPS %s" % money(args.trailing_eps))
+        print("    growth       %s%% (%s)" % (args.growth, args.growth_source))
+        if args.eps_cagr is not None:
+            print("    EPS CAGR     %.2f%%" % args.eps_cagr)
+        if args.base_eps is not None:
+            print("    base EPS     %s (%s, reported)"
+                  % (money(args.base_eps), args.base_eps_label or "base year"))
+        if args.fwd_eps > 0:
+            print("  fwd P/E      = %s / %s = %.2fx"
+                  % (money(args.price), money(args.fwd_eps),
+                     args.price / args.fwd_eps))
+        print("  PEG          = N/A")
+        print("  fair PEG 1.0 = " + NA_TEXT)
+        print("    reason: " + guard)
+        print("    use the turnaround/cyclical checklist in analyst-peter-lynch "
+              "(balance sheet, recovery evidence, cycle position) instead")
+        return
     if args.div_yield is not None and args.div_yield < 0:
         fail("--yield must not be negative, got %s" % args.div_yield)
     if (args.fwd_eps_low is None) != (args.fwd_eps_high is None):
@@ -161,7 +207,7 @@ def main():
               "div-adj fair above; with no yield there is no usable fair")
     print("  price vs fair PEG 1.0: %s vs %s = %+.1f%% %s fair"
           % (money(args.price), money(fair_1), pct_vs_fair, direction))
-    # Market-implied growth (Dec 3, 2026, Den: print what growth the market
+    # Market-implied growth (Dec 3, 2026, owner: print what growth the market
     # expects at the current price, next to what analysts expect). At PEG 1.0
     # fair = EPS x growth, so the growth priced in by the market is
     # price / forward EPS. Derived from the same inputs, not a second input.

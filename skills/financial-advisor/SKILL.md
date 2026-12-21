@@ -343,8 +343,17 @@ and never as a substitute for any item above.
 Load the specialist for the question; this skill's proof gate still
 governs whatever advice comes out.
 
+- Stock questions, one entry point → `analyst-stocks`
+  (dzianisv/NonFinancialAdviceAgents, `.agents/skills/analyst-stocks/`):
+  Cases A–E (underwater / broken-story audit, new entry, market
+  regime, trim / sizing, tax and sync) route to the specialists below
+  and hand every buy / sell back to this gate.
 - Business quality, story test, category, sell criteria →
-  [`analyst-peter-lynch`](../analyst-peter-lynch/SKILL.md)
+  [`analyst-peter-lynch`](../analyst-peter-lynch/SKILL.md) — the one
+  canonical Lynch skill (the former `investor-peter-lynch` lens and its
+  `scripts/lynch_metrics.py` are merged into it). Its PEG / fair-value
+  numbers print N/A for cyclicals, turnarounds and depressed or
+  declining EPS; never quote a PEG fair price for those categories.
 - Stage, knife or dip, trend confirmation →
   [`analyst-weinstein`](../analyst-weinstein/SKILL.md)
 - Options positioning (descriptive only, H-023/H-024) →

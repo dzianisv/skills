@@ -1,6 +1,6 @@
 # Peter Lynch Framework (working distillation)
 
-Use this as the analytical checklist. It is a paraphrase of Lynch's public methodology from *One Up on Wall Street* and *Beating the Street*, applied to Den's portfolio.
+Use this as the analytical checklist. It is a paraphrase of Lynch's public methodology from *One Up on Wall Street* and *Beating the Street*, applied to an individual investor's stock portfolio.
 
 ## The six categories — classify first
 
@@ -80,7 +80,7 @@ The inverted category. Every shortcut from the other categories runs backwards h
 - **SELL signals:** record earnings + low P/E + big capacity expansions announced + inventories starting to build + product prices falling. Sell while everything looks best. That is the exit, even though it feels wrong.
 - **Do not confuse a cyclical with a fast grower.** Never pay for peak earnings as if they were permanent growth. The cyclical trade is one turn of the cycle: buy at the bottom, sell at the peak. It is not a hold-forever position.
 
-#### Application: NVDA (agreed with Den, 2026-11-21)
+#### Worked application: NVDA (2026-11-21)
 
 NVDA's earnings are driven by one investment cycle — hyperscaler spending on AI hardware — so NVDA is watched with the cyclical checklist, using these physical signals, in this order:
 
@@ -117,9 +117,10 @@ Cycle verdict rule: the cycle is intact while capex guides hold, TSMC revenue gr
 - Fundamentals deteriorate: rising debt, falling margins, bloated inventory.
 - The category-specific sell signals in the checklists above. For cyclicals these override the general ones: record earnings are a sell signal there, not a hold signal.
 - Never sell a fast grower just because it went up. Let winners run as long as earnings keep growing.
+- **Never sell on price alone — down or up.** Selling a winner because it rose and holding a loser because it fell is "pulling out the flowers and watering the weeds" (*One Up*, Ch. 17–18). A price drop with the story intact is not a sell; it may be a buy.
+- **Rotation, not cash.** Lynch rotates between companies — the stalwart that made its 30–50% into a cheaper stalwart, a completed turnaround into a fresh one (*One Up*, Ch. 16). Selling a broken story is completed by naming the stronger stock that replaces it; cash is the residual only when nothing passes the story + price test (Ch. 5).
 
-## Portfolio-level Lynch rules for Den
+## Portfolio-level Lynch rules
 
 - **ETFs are a bedrock, not picks — and out of scope.** No verdicts, no overlap notes. Focus the review on individual stocks only.
-- Concentration is a feature, not a bug, when the story holds. Lynch ran concentrated positions in his best ideas. (Note: Lynch set no fixed per-position percentage cap; any position-size limit in use is a portfolio rule of Den's, not a Lynch rule.)
-- Crypto equities (COIN, HOOD, CRCL): excluded from TRIM per Den's standing instruction.
+- Concentration is a feature, not a bug, when the story holds. Lynch ran concentrated positions in his best ideas. (Note: Lynch set no fixed per-position percentage cap; any position-size limit in use is the investor's own portfolio rule, not a Lynch rule.)

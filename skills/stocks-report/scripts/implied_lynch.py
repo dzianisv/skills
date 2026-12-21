@@ -15,13 +15,13 @@ fair value the sale gives up by selling below fair.
 Inputs come live from Yahoo Finance by default (same source as
 fetch_lynch_inputs.py: the earnings-estimate table, +1y row). Pass
 --fwd-eps / --growth to override with your own numbers. Cost basis and
-share count always come from the run (Den / his records / his sheet) —
+share count always come from the run (owner / his records / his sheet) —
 never hardcoded here.
 
 For a dividend payer pass --yield: the fair comparison and the implied
 EPS then use growth + yield (the div-adj basis), so a slow grower is
 not judged against the degenerate plain fair at sub-1% growth
-(Dec 3, 2026, Den — the CMCSA $2.18 fair).
+(Dec 3, 2026, owner — the CMCSA $2.18 fair).
 
 Usage:
     ~/workspace/.stocks-venv/bin/python implied_lynch.py \\
@@ -34,8 +34,12 @@ Usage:
 
 import argparse
 import math
+import os
 import sys
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lynch_guard import NA_TEXT, depressed_eps_reason, fetch_base_eps  # noqa: E402
 
 try:
     import yfinance as yf
@@ -107,6 +111,10 @@ def main():
                         help="dividend yield in percent — when given, the "
                              "fair comparison and implied EPS use growth + "
                              "yield (div-adj basis)")
+    parser.add_argument("--trailing-eps", type=float, default=None,
+                        help="trailing GAAP EPS in $ (default: Yahoo "
+                             "trailingEps) — feeds the depressed/declining-EPS "
+                             "guard")
     parser.add_argument("--shares", type=float, default=None,
                         help="number of shares to sell")
     parser.add_argument("--cost-basis", type=float, default=None,
@@ -147,10 +155,35 @@ def main():
     if args.price_date is None:
         args.price_date = "sale price"
 
-    if args.fwd_eps <= 0 or args.growth <= 0:
-        print("error: --fwd-eps and --growth must be positive",
-              file=sys.stderr)
-        sys.exit(2)
+    if args.trailing_eps is None and yf is not None:
+        try:
+            args.trailing_eps = num((yf.Ticker(args.ticker).info or {})
+                                    .get("trailingEps"))
+        except Exception:  # noqa: BLE001 - guard input is optional
+            args.trailing_eps = None
+    base_eps, base_label = fetch_base_eps(args.ticker) if yf is not None else (None, None)
+    if base_eps is None:
+        base_label = None
+    guard = depressed_eps_reason(args.fwd_eps, args.trailing_eps, args.growth,
+                                 base_eps=base_eps, base_label=base_label)
+    if guard:
+        print("%s — selling at %s (%s)"
+              % (args.ticker, money(args.price), args.price_date))
+        print("  inputs: forward EPS %s (%s), trailing EPS %s, growth %.2f%% (%s)"
+              % (money(args.fwd_eps), args.eps_source,
+                 money(args.trailing_eps) if args.trailing_eps is not None
+                 else "n/d", args.growth, args.growth_source))
+        print("  fair PEG 1.0 = " + NA_TEXT)
+        print("    reason: " + guard)
+        print("  no implied-EPS / give-up math: a sale here is judged on the "
+              "turnaround/cyclical checklist and the financial-advisor sell "
+              "gate, not on PEG")
+        if args.shares is not None and args.cost_basis is not None:
+            pnl = (args.price - args.cost_basis) * args.shares
+            print("    realized P&L: %s (%.1f%%)"
+                  % (signed_money(pnl),
+                     (args.price / args.cost_basis - 1) * 100.0))
+        return
     if args.div_yield is not None and args.div_yield < 0:
         print("error: --yield must not be negative", file=sys.stderr)
         sys.exit(2)

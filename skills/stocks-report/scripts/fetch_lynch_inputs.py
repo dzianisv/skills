@@ -32,6 +32,7 @@ Usage:
 
 import argparse
 import math
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -42,6 +43,10 @@ except ImportError:
     print("error: yfinance is not installed; run with "
           "~/workspace/.stocks-venv/bin/python", file=sys.stderr)
     sys.exit(2)
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lynch_guard import cyclical_industry, fetch_base_eps  # noqa: E402
 
 
 def money(value):
@@ -190,6 +195,23 @@ def main():
                     "--fwd-eps-high", str(round(est["high"], 2))]
         if div_yield is not None:
             cmd += ["--yield", str(round(div_yield, 2))]
+        # depressed/declining-EPS guard inputs (lynch_guard.py)
+        if trailing_eps is not None:
+            cmd += ["--trailing-eps", str(round(trailing_eps, 2))]
+        cyc = cyclical_industry(info.get("sector"), info.get("industry"))
+        if cyc:
+            print("  category     CYCLICAL industry '%s' — PEG fair value not "
+                  "applicable (Lynch, One Up On Wall Street, Ch. 7)" % cyc)
+            cmd += ["--cyclical", cyc]
+        base_eps, base_label = fetch_base_eps(ticker)
+        if base_eps is not None:
+            print("  base EPS     %s (%s reported, Yahoo annual income "
+                  "statement)" % (money(base_eps), base_label))
+            cmd += ["--base-eps", str(round(base_eps, 2)),
+                    "--base-eps-label", base_label]
+        else:
+            print("  base EPS     n/d (%s) — decline guard runs without it"
+                  % base_label)
         sys.stdout.flush()
         result = subprocess.run(cmd, capture_output=False)
         if result.returncode != 0:
