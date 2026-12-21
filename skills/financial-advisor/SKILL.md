@@ -362,8 +362,8 @@ governs whatever advice comes out.
   [`smart-money-signals`](../smart-money-signals/SKILL.md)
   (signals, never vetoes — the analyst weighs them)
 - Crypto / DeFi / on-chain questions →
-  [`analyst-crypto`](../analyst-crypto/SKILL.md)
-  (crypto-native registry and decision checklists)
+  [`analyst-crypto`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/analyst-crypto)
+  (crypto-native hub/router and decision checklists; dzianisv/NonFinancialAdviceAgents `.agents/skills/analyst-crypto/`, which routes to `crypto-portfolio-sentry`, `defi-portfolio-manager` and `alert-crypto-uptrend` in the same repo)
 - Testing any claim → `backtest` skill in the backtest repo
   (`.agents/skills/backtest/`, dzianisv/NonFinancialAdviceAgents),
   ledger `backtests/hypotheses.md`, suites `backtests/<name>/`.
@@ -373,8 +373,8 @@ governs whatever advice comes out.
   generating leads → `analyst-trader-joe` (backtest repo
   `skills/analyst-trader-joe/`, symlinked into custom-skills;
   UNTESTED H-094…H-103). Full use cases and bans below.
-- Portfolio data refresh → `stocks-portfolio` / `crypto-portfolio`
-  (backtest repo `.agents/skills/`; read-only data, no advice).
+- Portfolio data refresh → `stocks-portfolio` / `crypto-portfolio-sentry`
+  (position lister mode; backtest repo `.agents/skills/`, dzianisv/NonFinancialAdviceAgents; read-only data, no advice).
 
 ### When to use analyst-trader-joe — and when not to
 
