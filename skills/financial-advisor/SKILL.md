@@ -362,8 +362,8 @@ governs whatever advice comes out.
   [`smart-money-signals`](../smart-money-signals/SKILL.md)
   (signals, never vetoes — the analyst weighs them)
 - Crypto / DeFi / on-chain questions →
-  [`crypto-analyst`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/crypto-analyst)
-  (crypto-native hub/router and decision checklists; dzianisv/NonFinancialAdviceAgents `.agents/skills/crypto-analyst/`, which routes to `crypto-portfolio-sentry`, `crypto-defi-portfolio-manager` and `crypto-alert-uptrend` in the same repo; shared data core `crypto-defi-yield-data`)
+  [`analyst-crypto`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/analyst-crypto)
+  (crypto-native hub/router and decision checklists; dzianisv/NonFinancialAdviceAgents `.agents/skills/analyst-crypto/`, which routes to `crypto-portfolio-sentry`, `crypto-defi-portfolio-manager` and `crypto-alert-uptrend` in the same repo; shared data core `crypto-defi-yield-data`)
 - Testing any claim → `backtest` skill in the backtest repo
   (`.agents/skills/backtest/`, dzianisv/NonFinancialAdviceAgents),
   ledger `backtests/hypotheses.md`, suites `backtests/<name>/`.
