@@ -81,6 +81,15 @@ Run every step before any deposit recommendation. Output the safety-score table.
 4. **Admin, curator, smart-contract risk.** Immutable vs upgradeable; multisig vs single key; timelock length on adding markets, caps, and upgrades; audits; bug bounty; incident and bad-debt history; chain / sequencer / custodian risk.
 5. **Withdrawal liquidity.** Free cash available now vs position size and utilization %. For Save/Solend, read total deposits (available + borrowed) from `api.save.finance`, not DefiLlama TVL alone.
 6. **Yield vs risk-free yardstick.** Live APY and 30-day average vs live 3-month US T-bill yield from Treasury.gov, and vs idle USDC at 0%. Split base yield from reward emissions.
+
+**Live net APY rule (vault yields).** Never quote a DeFiLlama pool APY (`yields.llama.fi`, `defillama.com/yields/pool/...`) alone as a vault's actual yield. DeFiLlama can report a gross, lagged, or market-level rate and does not show curator/performance fees. Before citing or recommending any vault or lending pool, pull the live **net APY after curator/performance fees** from the protocol's own API or app, matched by chain + contract address (not by symbol — several vaults can share one symbol):
+
+- Morpho vaults: `POST https://api.morpho.org/graphql` → v1 `vaults { state { apy netApy fee } }`, v2 `vaultV2s { apy netApy performanceFee }`. `apy` is gross; `netApy` is after the curator/performance fee. Quote `netApy` and the fee. (GraphQL is deprecated, removal 2027-01-31; REST `/v0/vaults-v1|vaults-v2/{chainId}:{address}` gives the fee (`fee_wad` / `performance_fee_wad`), and REST `apy-averages` is a trailing average that is not the spot net rate — never present it as live net APY.)
+- Fluid, Aave, Kamino, Maple, Euler, Beefy and others: the protocol's own app/API net supply rate after any vault/performance fee (e.g. Beefy `/apy/breakdown` shows `beefyPerformanceFee`).
+- DeFiLlama is fine for discovery, 30-day history, and TVL context — never as the quoted vault yield.
+
+In every yield comparison, show **curator/performance fee** and **live net APY** side by side, with source and fetch time. If DeFiLlama's figure differs from the protocol's net rate, flag the gap and use the protocol's net rate. If the protocol net rate cannot be fetched, print `[UNAVAILABLE]` / `[VERIFY LIVE]` — do not fall back to DeFiLlama.
+
 7. **Safety score.** Fill the rubric. Compare candidates on the same table.
 
 ### 0–10 Safety Score Rubric
@@ -174,4 +183,5 @@ Return, in this order:
 - Every number is live, dated, and sourced, or marked `[UNAVAILABLE]`.
 - The matching case checklist is complete.
 - Case A includes the 0–10 table, the T-bill baseline, and idle USDC.
+- Case A yields are protocol live net APY after curator/performance fees, with the fee shown; no DeFiLlama pool APY quoted alone as a vault yield.
 - No user name, wallet address, portfolio total, sheet URL, or personal dollar amount appears.
