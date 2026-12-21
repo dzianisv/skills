@@ -51,8 +51,7 @@ PROTOCOL_QUERIES = {
     "Morpho": "Morpho DeFi OR Morpho Labs",
     "Ethena": "Ethena OR sUSDe",
     "Lido": "Lido stETH OR Lido Finance",
-    # Reserve Protocol, not Lybra: the owner's eUSD is Reserve
-    # Electronic Dollar (Lybra eUSD is a different token, balance 0).
+    # Reserve Protocol Electronic Dollar. Lybra eUSD is a different token.
     "Reserve": "Reserve Protocol OR eUSD stablecoin",
     # Added Dec 7, 2026 audit: these held protocols had NO news
     # feed at all — only the original six were scanned.

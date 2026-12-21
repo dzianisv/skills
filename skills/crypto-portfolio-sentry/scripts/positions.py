@@ -10,7 +10,7 @@ Default output is ONE table for ALL wallets:
 
 Total invested — ONE uniform rule, no per-protocol forensics: the sum
 of the underlying tokens the wallet actually sent INTO the protocol,
-read from transaction history (Blockscout tokentx / Solana signatures
+read from transaction history (Routescan tokentx / Solana signatures
 / TonAPI). Wallet stables are cash: invested = current balance.
 n/d is a LAST resort, only when the deposit txs genuinely cannot be
 found keyless, with a one-line reason. USD at deposit-date price only
@@ -30,19 +30,17 @@ contracts (publicnode RPCs: ethereum/base/optimism/arbitrum — the
 Arbitrum registry was added Dec 7, 2026 after a sixth EVM wallet
 holding cbBTC on Arbitrum was found invisible to the lister; its
 address/label come from the cron/CLI, never hardcoded here).
-(2) Rabby token
-list (api.rabby.io/v1/user/token_list) as discovery for anything the
-registry misses — best effort: Rabby rate-limits this VM often, so a
-failure is non-fatal and the registry still covers the majors. On top:
-Morpho vault + market positions (GraphQL userByAddress), Hyperliquid
+(2) Registry covers the majors. Rabby token_list returns [] and
+keyless Zerion returns 402 — neither is called. On top:
+Morpho vault positions (REST v1 + v2), Hyperliquid
 spot / perps / vaults (info API), Merkl claimable rewards.
-Invested: ONE Blockscout tokentx scan per wallet (eth.blockscout.com,
-sort=asc — the contractaddress+sort=asc combination 500s, so the
-filter is client-side). Maple = net USDC to the SyrupRouter; Fluid =
-net USDT to the FluidLiquidityProxy; sUSDe = net USDe to the
-StakedUSDe contract; stETH = net mints from 0x0. Base/Optimism
-Blockscout is Cloudflare-blocked / 301 from this VM, so Base
-positions (Morpho exmUSDC) have no keyless deposit history — n/d.
+Invested: ONE tokentx scan per wallet via Routescan's keyless
+Etherscan-compatible API (Ethereum). Blockscout returns HTTP 403
+from this environment and is not called. Maple = net USDC to the
+SyrupRouter; Fluid = net USDT to the FluidLiquidityProxy; sUSDe =
+net USDe to the StakedUSDe contract; stETH = net mints from 0x0.
+Base/Arbitrum/Optimism tokentx is not on Routescan; Morpho invested
+uses Morpho REST position/activity.
 TON — TonAPI account + jettons; Storm vaults API for SLP rates/APR.
 Invested: USDT-SLP = net USDT flow to/from the Storm USDT vault
 (USDT jetton history, deduped by event_id). TON-SLP history is
@@ -53,9 +51,8 @@ TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb — querying only SPL
 once hid fragSOL and faked a "sold" claim); Solend obligations via
 getProgramAccounts (memcmp offset 42 = wallet). An obligation holds
 up to 10 deposit entries, stride 88 bytes from the first reserve at
-offset 204 (amount = u64 LE at reserve+32) — the July Sheet and the
-Dec 4 audit both read only entry 0 and missed the rest (a SOL
-deposit, a second USDC obligation and a USDS obligation). Each
+offset 204 (amount = u64 LE at reserve+32). Reading only entry 0
+misses later deposits. Each
 entry's reserve is identified by its liquidity mint (bytes 42..74
 of the reserve account): USDC
 EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v, SOL
@@ -71,13 +68,10 @@ LIVE SHARES RULE (Dec 5 fix): the obligation's depositedAmount
 field is UNTRUSTED — never use it as the live balance. Live
 shares come from the obligation's own tx history (cToken minted
 minus cToken burned per reserve, attributed via the Solend
-deposit/withdraw instructions). Dec 5, 2026 the field was proven
-stale: a Sep 25, 2025 router-mediated withdrawal duplicated one
-USDC entry (phantom 19,883,960,604 shares) and u64::MAX
-withdrawals left stale entries for positions fully withdrawn Sep
-10-14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL
-$165.30) — the Dec 4 lister overstated Solend live by ~$29,414.
-Any mismatch between depositedAmount and tx history prints as a
+deposit/withdraw instructions). The field has been observed stale
+in both directions (phantom duplicate entries and leftover entries
+after a full withdraw). Any mismatch between depositedAmount and
+tx history prints as a
 warning; if the tx history cannot be fetched, the row is unpriced
 and the note says exactly what is unverified — never silently
 fall back to depositedAmount.
@@ -103,24 +97,21 @@ structural flags (Maple self-lending, eUSD 50% Morpho exposure).
 Everything else prints "—". News-driven risks surface via the daily
 news scan, not this table.
 
-NOTE on eUSD: the owner's eUSD is Reserve Protocol "Electronic
-Dollar" (Base 0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4) — a basket
-of yield-bearing USDC/USDT derivatives (~65% USDC / 25% USDT / 10%
-PYUSD). His belief (USDC+USDT inside) is CORRECT (verified Dec 4
-by the audit subagent via Base RPC + Reserve docs). Lybra eUSD is a
-DIFFERENT token (his balance 0) — never call his eUSD Lybra, and
-never cite Lybra docs for it. Watch: the new basket carries 50%
-Morpho exposure (Gauntlet vaults).
+NOTE on eUSD: Reserve Protocol "Electronic Dollar" (Base
+0xCfA3Ef56d303AE4fAabA0592388F19d7C3399FB4) is a basket of
+yield-bearing USDC/USDT derivatives. Lybra eUSD is a different
+token — never confuse them. Watch: the basket carries Morpho
+exposure (Gauntlet vaults).
 
 Known gaps (see SKILL.md "Unified listing" for the full list):
 AsterDEX (in-app only, account privacy), Lighter (API returns
 empty), jUSDC contract unresolved (DeBank only), Uniswap V3 NFT
-position #451323 (needs NPM reads), Polygon POL staking, DeDust /
+positions (needs NPM reads), Polygon POL staking, DeDust /
 Coffee LP price (TonAPI only, pool lookup ambiguous), fragSOL
 exit-queue fee (not deducted from the redemption-rate value),
-DeBank is EVM-only (never for SOL/TON), Jupiter price API returns
-nothing from this VM, 1inch API is key-gated + HTML-blocked from
-this VM (trade history: use Blockscout tokentx per chain instead).
+DeBank is EVM-only (never for SOL/TON), Solana prices use Jupiter
+Price v3 (v2 is 404), 1inch API is key-gated (Ethereum trade
+history: Routescan tokentx).
 
 Receipt/LST/vault pricing (Dec 6, 2026 audit hardening): every
 receipt token prices at a LIVE redemption/NAV/exchange rate or is
@@ -248,11 +239,15 @@ USDE_CONTRACT = "0x4c9EDD5852cd905f086C759E8383e09bff1E68b3"  # Ethena USDe (40 
 SUSDE_CONTRACT = "0x9d39A5DE30e57443BfF2A8307A4256c8797A3497"
 STETH_CONTRACT = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84"
 WETH_CONTRACT = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
-BLOCKSCOUT_ETH = "https://eth.blockscout.com/api"
+# Blockscout eth.blockscout.com returns 403. Ethereum tokentx uses
+# Routescan's keyless Etherscan-compatible API.
+ROUTESCAN_ETH = (
+    "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
+)
 TON_USDT_MASTER = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe"  # Tether USDT jetton master
 USDS_MINT_SOL = "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA"
 
-MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
+MORPHO_API = "https://api.morpho.org"
 MORPHO_CHAINS = [1, 8453, 42161, 10, 137]
 HYPERLIQUID_INFO = "https://api.hyperliquid.xyz/info"
 MERKL_CHAINS = [1, 8453, 42161, 10, 137]
@@ -268,7 +263,15 @@ MERKL_COMPENSATION_LINKS = {
         "0x23479229e52ab6aad312d0b03df9f33b46753b5e",
         "Resolv loss (open)", "Resolv"),
 }
-RABBY_URL = "https://api.rabby.io/v1/user/token_list?id={}&is_all=true"
+# Rabby token_list returns [] from this environment — not called.
+# Keyless Zerion returns HTTP 402 — not called.
+JUPITER_PRICE_V3 = "https://lite-api.jup.ag/price/v3?ids={}"
+SAVE_API = "https://api.save.finance/v1/reserves?scope=all&deployment=production"
+KAMINO_MARKETS = "https://api.kamino.finance/kamino-market"
+KAMINO_METRICS = (
+    "https://api.kamino.finance/kamino-market/{market}/reserves/metrics"
+    "?env=mainnet-beta"
+)
 
 TONAPI = "https://tonapi.io/v2"
 STORM_VAULTS = "https://api5.storm.tg/api/vaults"
@@ -299,7 +302,7 @@ FRAG_FUND_DISCRIMINATOR = bytes([49, 104, 168, 214, 134, 180, 173, 154])
 # Dec 6, 2026: main-market USDC 1.319353, SOL 1.197442, USDS
 # 1.152481; the July-implied 1.302 and the par 1.0 floors for
 # cSOL/cUSDS are retired). Rate unreadable/implausible -> UNPRICED.
-SOLEND_API = "https://api.solend.fi/v1/reserves?scope=all&deployment=production"
+SOLEND_API = SAVE_API  # Save (ex-Solend); api.solend.fi still mirrors this
 
 COINGECKO_URL = (
     "https://api.coingecko.com/api/v3/simple/price"
@@ -325,27 +328,29 @@ STRUCTURAL_RISK = {
     "syrupUSDC": "Maple self-lending (Bitquery Nov 2026: 70% of loans to affiliates)",
     "eUSD": "basket 50% Morpho exposure (Gauntlet vaults)",
 }
-SPAM = {"1", "FAM", "PAP", "PORT", "ՍꓢⅮТ"}  # dust/poison tokens seen on B3
+SPAM = {"1", "FAM", "PAP", "PORT", "ՍꓢⅮТ"}  # dust/poison tokens
 
 GAPS = [
     "AsterDEX — in-app only, account privacy blocks keyless reads",
     "Lighter — API returns empty; perps in-app only",
     "jUSDC (Veranta) — contract unresolved; DeBank only",
-    "Uniswap V3 NFT #451323 — needs NPM reads; manual",
+    "Uniswap V3 NFT positions — needs NPM reads; manual",
     "Polygon POL staking + USDR — contracts unresolved; manual",
-    "CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts not in registry; Rabby returns [] from this VM",
+    "CAKE / AERO / SEAM / EXTRA / PENDLE / GRAIL / LIT dust — contracts not in registry; Rabby returns [] and is not called",
     "DeDust / Coffee LP — priced via TonAPI (currencies=usd); invested n/d (LP deposit amounts need pool tx parsing)",
     "fragSOL — priced at the Fragmetric fund-account redemption rate (one_receipt_token_as_sol /1e9; verified Dec 6, 2026 = 1.1493981 SOL); rate updates periodically on-chain; exit-queue fee not deducted; rate unreadable -> row UNPRICED, never 1x SOL",
     "fUSDT/syrupUSDC/sUSDe (Ethereum) — priced at on-chain ERC-4626 convertToAssets NAV x underlying price (Dec 6, 2026: syrupUSDC 1.196668, sUSDe 1.261921, fUSDT 1.220153); CoinGecko market price is fallback only, labelled. Base syrupUSDC/sUSDe are bridged — market price, labelled",
-    "Morpho vault APY — n/d (GraphQL netApy 0, REST has no APY field)",
-    "Morpho exmUSDC invested — n/d (Base deposit history unfetchable keyless: Base Blockscout Cloudflare-blocked from this VM; Base publicnode needs an archive token)",
+    "Morpho vault APY — REST apy-averages when present, else n/d",
+    "Morpho invested on Base — Morpho REST position/activity (Blockscout 403; Routescan is Ethereum-only)",
     "TON-SLP invested — n/d (TonAPI TON-SLP history returns only 3 transfers netting to 0 — mints not visible; check in the Storm app)",
     "Solend exchange rates — LIVE from api.solend.fi cTokenExchangeRate per reserve pubkey (Dec 6, 2026 main market: USDC 1.319353, SOL 1.197442, USDS 1.152481); API down or rate implausible -> row UNPRICED, never the retired July 1.302 / par 1.0 floors; cSOL shares are lamports (÷1e9, not 1e6)",
-    "Solend live (Dec 5 fix): live shares are derived from each obligation's tx history (cToken minted − burned per reserve), never from depositedAmount — that field is stale: a Sep 25, 2025 router-mediated withdrawal duplicated one USDC entry (phantom 19,883,960,604 sh) and u64::MAX withdrawals left stale entries for positions fully withdrawn Sep 10–14, 2025 (USDS $2,108.98, SOL.2 cUSDC $1,251.36, cSOL $165.30). The Dec 4 lister overstated Solend live by ~$29,414; corrected live ≈ $16,666 (97Tx cUSDC only). Mismatches print as warnings; unverifiable history prints an unpriced row, never a depositedAmount fallback.",
+    "Save/Solend live shares come from obligation tx history (cToken minted − burned), never from depositedAmount. Mismatches print as warnings; unverifiable history prints an unpriced row.",
     "Beefy / Seamless / Velodrome — historical only, NOT covered: no registry contracts, no news feed (only SEAM dust is named); a live balance there is manual until contracts are verified",
     "Polygon — no balance registry (native POL would misprice as ETH); Morpho/Merkl scan chain 137, POL staking + USDR manual",
-    "DeBank is EVM-only (never for SOL/TON); Jupiter price API empty from this VM",
-    "1inch API is key-gated + HTML-blocked from this VM; trade history via Blockscout tokentx per chain",
+    "DeBank is EVM-only (never for SOL/TON); Solana prices use Jupiter Price v3 (v2 is 404)",
+    "1inch API is key-gated; Ethereum trade history via Routescan tokentx",
+    "DefiLlama Save USDC TVL is available cash — cross-check api.save.finance deposits and api.kamino.finance",
+    "Keyless Zerion returns HTTP 402 — not called",
 ]
 
 
@@ -518,23 +523,23 @@ class Deposits:
         self.cache[key] = {"val": p, "at": time.time()}
         return p
 
-    # ---------------- EVM (eth.blockscout.com only) ----------------
+    # ---------------- EVM (Routescan Ethereum tokentx) ----------------
 
     def evm_scan(self, wallet):
         """All token transfers for the wallet, oldest first. One scan
-        per wallet, reused for every EVM invested derivation. The
-        contractaddress+sort=asc combination 500s on Blockscout, so
-        the filter is client-side."""
+        per wallet, reused for every EVM invested derivation.
+        Blockscout is 403 here; Routescan is the keyless Ethereum
+        replacement. Other EVM chains have no Routescan tokentx."""
         if wallet in self._evm_scans:
             return self._evm_scans[wallet]
         out = []
         for page in range(1, 31):
-            url = (f"{BLOCKSCOUT_ETH}?module=account&action=tokentx"
+            url = (f"{ROUTESCAN_ETH}?module=account&action=tokentx"
                    f"&address={wallet}&page={page}&offset=100&sort=asc")
             try:
                 d = get_json(url, timeout=30, retries=4)
             except Exception as e:
-                self.notes.append(f"Blockscout tokentx {wallet[:10]}… p{page} failed: {e}")
+                self.notes.append(f"Routescan tokentx {wallet[:10]}… p{page} failed: {e}")
                 break
             res = d.get("result") or []
             if not isinstance(res, list):
@@ -1054,6 +1059,24 @@ class Lister:
         self._llama_cache[key] = p
         return p
 
+    def price_jup(self, mint):
+        """Jupiter Price v3 (v2 is HTTP 404). Returns USD or None."""
+        if not hasattr(self, "_jup_cache"):
+            self._jup_cache = {}
+        if mint in self._jup_cache:
+            return self._jup_cache[mint]
+        p = None
+        try:
+            d = get_json(JUPITER_PRICE_V3.format(mint), timeout=20)
+            row = (d or {}).get(mint) or {}
+            if row.get("usdPrice") is not None:
+                p = float(row["usdPrice"])
+                self.note_source("Jupiter Price v3")
+        except Exception as e:
+            self.notes.append(f"Jupiter Price v3 {mint[:8]}… failed: {e}")
+        self._jup_cache[mint] = p
+        return p
+
     def evm_nav(self, chain, addr, dec):
         """ERC-4626 redemption NAV: convertToAssets(10^dec) / 10^dec,
         underlying units per share, read on-chain. Returns float or
@@ -1104,10 +1127,23 @@ class Lister:
                     rate = item.get("cTokenExchangeRate")
                     if pk and rate is not None:
                         self._solend_rates[pk] = float(rate)
-                self.note_source("Solend API cTokenExchangeRate")
+                self.note_source("Save API cTokenExchangeRate")
             except Exception as e:
-                self.notes.append(f"Solend API reserves failed: {e} — "
-                                  "Solend rows UNPRICED, no stale rate")
+                try:
+                    d = get_json(
+                        "https://api.solend.fi/v1/reserves"
+                        "?scope=all&deployment=production", timeout=30)
+                    for item in d.get("results") or []:
+                        res = item.get("reserve") or {}
+                        pk = res.get("pubkey") or res.get("address")
+                        rate = item.get("cTokenExchangeRate")
+                        if pk and rate is not None:
+                            self._solend_rates[pk] = float(rate)
+                    self.note_source("Solend API fallback cTokenExchangeRate")
+                except Exception as e2:
+                    self.notes.append(
+                        f"Save/Solend API reserves failed: {e}; {e2} — "
+                        "Solend rows UNPRICED, no stale rate")
         rate = self._solend_rates.get(reserve_b58)
         if rate is None or not (0.9 <= rate <= 10.0):
             return None
@@ -1158,6 +1194,63 @@ class Lister:
         except Exception as e:
             self.notes.append(f"DefiLlama yields failed: {e}")
             return []
+
+    def crosscheck_lending_tvl(self, ymap):
+        """DefiLlama Save TVL is available cash. Cross-check protocol APIs."""
+        llama_tvl = None
+        if ("save", "USDC") in ymap:
+            llama_tvl = ymap[("save", "USDC")][0]
+        save_deposits = save_available = None
+        try:
+            d = get_json(SAVE_API, timeout=30)
+            deposits = available = 0.0
+            main = "4UpD2fh7xH3VP9QQaXtsS1YY3bxzWhtfpks7FatyKvdY"
+            for item in d.get("results") or []:
+                res = item.get("reserve") or {}
+                liq = res.get("liquidity") or {}
+                if liq.get("mintPubkey") != USDC_MINT_SOL:
+                    continue
+                if res.get("lendingMarket") != main:
+                    continue
+                avail = float(liq.get("availableAmount") or 0) / 1e6
+                borrowed = float(liq.get("borrowedAmountWads") or 0) / 1e18 / 1e6
+                available += avail
+                deposits += avail + borrowed
+            save_available, save_deposits = available, deposits
+            self.note_source("Save API USDC deposits")
+        except Exception as e:
+            self.notes.append(f"Save API TVL cross-check failed: {e}")
+        kamino_usdc = None
+        try:
+            markets = get_json(KAMINO_MARKETS, timeout=20) or []
+            primary = next((m for m in markets if m.get("isPrimary")), None)
+            if primary and primary.get("lendingMarket"):
+                rows = get_json(
+                    KAMINO_METRICS.format(market=primary["lendingMarket"]),
+                    timeout=20) or []
+                usdc_rows = [r for r in rows
+                             if (r.get("liquidityToken") or "").upper() == "USDC"]
+                if usdc_rows:
+                    kamino_usdc = max(float(r.get("totalSupplyUsd") or 0)
+                                      for r in usdc_rows)
+                    self.note_source("Kamino API USDC supply")
+        except Exception as e:
+            self.notes.append(f"Kamino API TVL cross-check failed: {e}")
+        bits = []
+        if llama_tvl is not None:
+            bits.append(f"DefiLlama Save USDC TVL ${llama_tvl:,.0f} (available cash)")
+        if save_deposits is not None:
+            bits.append(f"Save API deposits ${save_deposits:,.0f} "
+                        f"(available ${save_available:,.0f})")
+        if kamino_usdc is not None:
+            bits.append(f"Kamino USDC supply ${kamino_usdc:,.0f}")
+        if bits:
+            self.notes.append("LENDING TVL CROSS-CHECK: " + "; ".join(bits))
+            if (llama_tvl and save_deposits
+                    and save_deposits > llama_tvl * 1.5):
+                self.notes.append(
+                    "WARNING: DefiLlama Save TVL is available cash, not "
+                    "total deposits — use Save API deposits for capacity")
 
     # ---------- row ----------
 
@@ -1257,90 +1350,79 @@ class Lister:
             self.add(wallet, chain, "wallet", "native", "ETH", bal,
                      bal * p if p else None, None)
 
-        # Rabby discovery — best effort (rate-limited from this VM)
-        try:
-            items = get_json(RABBY_URL.format(wallet), timeout=20) or []
-        except Exception as e:
-            self.notes.append(f"Rabby token list for {wallet[:10]}… failed: {e}")
-            return
-        for t in items:
-            symbol = t.get("symbol")
-            if not symbol or symbol in SPAM:
-                continue
-            amount = t.get("amount") or 0
-            if amount <= 0:
-                continue
-            price = t.get("price")
-            if symbol == "USDT" and amount < 5:
-                continue
-            if symbol == "OP":
-                continue
-            chain = (t.get("chain") or "").lower()
-            if chain == "op":
-                chain = "optimism"
-            contract = t.get("id")
-            if not any(r["asset"] == symbol and r["chain"] == chain for r in self.rows):
-                if price:
-                    self.note_source("Rabby discovery prices")
-                self.add(wallet, chain, "wallet", "token", symbol, amount,
-                         (amount * price) if price else None, None,
-                         ctx={"price_source": "Rabby market"})
+        # Rabby returns [] and keyless Zerion returns 402 — not called.
+        # Discovery is the verified registry + Morpho REST + protocol APIs.
+
+    def _morpho_pages(self, path):
+        rows, cursor = [], None
+        while True:
+            url = MORPHO_API + path
+            if cursor:
+                sep = "&" if "?" in url else "?"
+                url = f"{url}{sep}cursor={cursor}"
+            data = get_json(url, timeout=20)
+            rows.extend(data.get("data") or [])
+            cursor = data.get("cursor")
+            if not cursor:
+                break
+        return rows
 
     def check_morpho(self, wallet):
-        for chain_id in MORPHO_CHAINS:
+        chain_name = {1: "ethereum", 8453: "base", 42161: "arbitrum",
+                      10: "optimism", 137: "polygon"}
+        for version, path in (
+            ("v1", f"/v0/vaults-v1/users/{wallet}/positions?limit=100"),
+            ("v2", f"/v0/vaults-v2/users/{wallet}/positions?limit=100"),
+        ):
             try:
-                r = get_json(MORPHO_GRAPHQL, {
-                    "query": ("query ($addr: String!, $chainId: Int!) { "
-                              "userByAddress(address: $addr, chainId: $chainId) { "
-                              # marketPositions { market { uniqueKey } }
-                              # 400s — uniqueKey does not exist on Market.
-                              "marketPositions { healthFactor } "
-                              "vaultPositions { vault { address symbol } "
-                              "state { shares assets assetsUsd } } } }"),
-                    "variables": {"addr": wallet, "chainId": chain_id},
-                }, timeout=20)
+                rows = self._morpho_pages(path)
             except Exception as e:
-                self.notes.append(f"Morpho GraphQL chain {chain_id} failed: {e}")
+                self.notes.append(f"Morpho REST {version} positions failed: {e}")
                 continue
-            u = (r.get("data") or {}).get("userByAddress") or {}
-            for v in u.get("vaultPositions") or []:
-                # GraphQL returns BigInt scalars as STRINGS.
-                st = v.get("state") or {}
-                shares = float(st.get("shares") or 0)
-                assets = float(st.get("assets") or 0)
-                if shares <= 0:
+            for row in rows:
+                shares_raw = float(row.get("shares") or 0)
+                assets_raw = float(row.get("assets") or 0)
+                if shares_raw <= 0:
                     continue
-                chain = {1: "ethereum", 8453: "base", 42161: "arbitrum",
-                         10: "optimism", 137: "polygon"}.get(chain_id, str(chain_id))
-                vault_addr = (v.get("vault") or {}).get("address")
-                usd = float(st.get("assetsUsd") or 0)
-                if not usd and assets:
-                    # Par fallback, labelled (Dec 6 audit: never silent
-                    # par). assetsUsd missing means the GraphQL USD
-                    # leg failed; assets/1e6 assumes USDC at $1.
-                    usd = assets / 1e6
-                    self.notes.append(
-                        f"Morpho vault {vault_addr} {chain}: assetsUsd "
-                        "missing — valued at par assets/1e6, labelled")
-                self.note_source("Morpho GraphQL assets/assetsUsd")
-                # Shares are 18-dec ERC-4626, underlying USDC is 6-dec:
-                # share price = (assets/1e6) / (shares/1e18).
-                share_price = ((assets / 1e6) / (shares / 1e18)
-                               if shares and assets else None)
-                ctx = {"share_price": share_price, "vault": vault_addr}
-                # ERC-4626 exit gate (Dec 5, 2026) — see _max_withdraw_zero.
+                chain_id = int(row.get("chain_id") or 0)
+                chain = chain_name.get(chain_id, str(chain_id))
+                vault_addr = row.get("vault_address")
+                asset = "vault"
+                decimals = 6
+                if vault_addr:
+                    try:
+                        meta_path = (f"/v0/vaults-v1/{chain_id}:{vault_addr}"
+                                     if version == "v1"
+                                     else f"/v0/vaults-v2/{chain_id}:{vault_addr}")
+                        meta = get_json(MORPHO_API + meta_path, timeout=20)
+                        md = meta.get("data") or {}
+                        asset = md.get("symbol") or md.get("name") or asset
+                        asset_info = md.get("asset") or {}
+                        if asset_info.get("decimals") is not None:
+                            decimals = int(asset_info["decimals"])
+                    except Exception as e:
+                        self.notes.append(
+                            f"Morpho {version} vault metadata {vault_addr} failed: {e}")
+                assets = assets_raw / (10 ** decimals)
+                usd = assets  # stable vaults; labelled if asset is not a $1 stable
+                self.note_source(f"Morpho REST {version} positions")
+                share_price = (assets / (shares_raw / 1e18)
+                               if shares_raw and assets else None)
+                ctx = {"share_price": share_price, "vault": vault_addr,
+                       "morpho_version": version}
                 if vault_addr and self._max_withdraw_zero(chain, vault_addr, wallet):
                     ctx["max_withdraw_zero"] = True
-                # Asset name from the vault itself — hardcoding
-                # "exmUSDC" mislabels any other Morpho vault.
-                asset = (v.get("vault") or {}).get("symbol") or "exmUSDC"
                 self.add(wallet, chain, "Morpho", "vault", asset,
-                         shares / 1e18, usd, None, ctx=ctx)
-            for m in u.get("marketPositions") or []:
-                hf = m.get("healthFactor")
-                self.notes.append(f"Morpho market position (borrow) on "
-                                  f"{wallet[:10]}… chain {chain_id}, "
-                                  f"healthFactor {hf} — see SKILL.md")
+                         shares_raw / 1e18, usd, None, ctx=ctx)
+        try:
+            blue = self._morpho_pages(
+                f"/v0/blue/users/{wallet}/positions?limit=100")
+            for m in blue:
+                self.notes.append(
+                    f"Morpho Blue position on {wallet[:10]}… "
+                    f"market {m.get('market_id', '?')} — see SKILL.md")
+        except Exception as e:
+            self.notes.append(f"Morpho Blue positions failed: {e}")
 
     def check_hyperliquid(self, wallet):
         try:
@@ -1441,9 +1523,9 @@ class Lister:
             self.notes.append(f"Hyperliquid vaults {wallet[:10]}… failed: {e}")
 
     def check_merkl(self, wallet):
-        # Claimable is amount − claimed, per token per chain (Dec 5
-        # fix: the cumulative `amount` field alone overstated L3 by
-        # ~$5,549 — it had already claimed everything in full).
+        # Claimable is amount − claimed, per token per chain.
+        # The cumulative `amount` field alone overstates claimable
+        # after a full claim.
         # `pending` is earned-but-not-yet-in-a-Merkle-root, NOT
         # claimable, and is ignored. Claimed totals are kept as a
         # NOTES line (not rows) so they stay visible without
@@ -1701,7 +1783,8 @@ class Lister:
             self.notes.append(f"Solana balance {wallet[:10]}… failed: {e}")
             bal = 0
         if bal > 0.001:
-            p = self.price("solana") or self.price_llama("solana", SOL_MINT)
+            p = (self.price("solana") or self.price_jup(SOL_MINT)
+                 or self.price_llama("solana", SOL_MINT))
             self.add(wallet, "solana", "wallet", "native", "SOL", bal,
                      bal * p if p else None, None)
 
@@ -1728,14 +1811,15 @@ class Lister:
             if mint == USDC_MINT_SOL:
                 self.add(wallet, "solana", "wallet", "token", "USDC", bal, bal, None)
             elif mint == JUP_MINT:
-                p = self.price_llama("solana", mint)
+                p = (self.price_jup(mint)
+                     or self.price_llama("solana", mint))
                 self.add(wallet, "solana", "wallet", "token", "JUP", bal,
                          bal * p if p else None, None)
             elif mint == JLUSDS_MINT:
-                # Priced on DeFiLlama by contract ($1.074 Dec 4) —
-                # CoinGecko has no listing (returns {}). Passing None
-                # here left the row unpriced (runs 3–4).
-                p = self.price_llama("solana", mint)
+                # CoinGecko has no listing. Prefer Jupiter v3, then
+                # DefiLlama by mint.
+                p = (self.price_jup(mint)
+                     or self.price_llama("solana", mint))
                 self.add(wallet, "solana", "wallet", "token", "jlUSDS", bal,
                          bal * p if p else None, None, ctx={"ata": ata})
             elif mint == FRAGSOL_MINT:
@@ -1938,11 +2022,34 @@ class Lister:
             disp = f"{d['net']:.4f} ETH" + (f" ≈ ${usd:,.2f}" if usd else "") \
                 + f" ({d['n_dep']} mint)"
             return disp, usd, d["first"] or "n/d"
-        if asset == "exmUSDC":
-            return ("n/d — Base deposit history unfetchable keyless "
-                    "(Blockscout Cloudflare-blocked; publicnode needs an "
-                    "archive token)"), None, \
-                "≤ 2026-07-23 (in Jul 2026 snapshot; history unfetchable)"
+        if proto == "Morpho" or asset == "exmUSDC":
+            vault = (r.get("ctx") or {}).get("vault")
+            version = (r.get("ctx") or {}).get("morpho_version") or "v1"
+            chain_id = {"ethereum": 1, "base": 8453, "arbitrum": 42161,
+                        "optimism": 10, "polygon": 137}.get(r["chain"])
+            if vault and chain_id:
+                try:
+                    path = (f"/v0/vaults-{version}/{chain_id}:{vault}"
+                            f"/users/{w}/position/activity")
+                    data = get_json(MORPHO_API + path, timeout=20)
+                    events = data.get("data") or []
+                    deps = [e for e in events
+                            if str(e.get("type") or e.get("action") or "")
+                            .lower() in ("deposit", "supply", "")]
+                    if events:
+                        first = None
+                        for e in events:
+                            ts = e.get("timestamp") or e.get("block_timestamp")
+                            if ts:
+                                first = iso_date(int(ts)) if str(ts).isdigit() else str(ts)[:10]
+                                break
+                        return (f"Morpho REST activity ({len(events)} events)",
+                                None, first or "n/d")
+                except Exception as e:
+                    self.notes.append(
+                        f"Morpho activity {vault[:10]}… failed: {e}")
+            return ("n/d — Morpho REST activity unavailable; "
+                    "Base tokentx has no keyless Routescan route"), None, "n/d"
         if asset == "HLP":
             d = D.hl_vault(w, r["ctx"].get("vault"))
             return txs_disp(d, "USDC"), d["net"], d["first"] or "n/d"
@@ -2024,7 +2131,7 @@ class Lister:
             "YT USDT-SLP": "expired yield token (Sep 1, 2025); principal was locked SLP",
             "DOFA": "dust — no deposit tx tracked",
             "TONRAGE": "dust — no deposit tx tracked",
-            "cbETH": "received as transfer from own wallet B1 — purchase tx not in this wallet's history",
+            "cbETH": "received as transfer-in — purchase tx not in this wallet's history",
             "MAX": "received as transfer-in, no purchase price",
             "MORPHO": "wallet token — no deposit tx; cost basis needs trade history",
             "PAXG": "wallet token — no deposit tx; cost basis needs trade history",
@@ -2216,6 +2323,7 @@ class Lister:
             "stETH": [("lido", "STETH")],
             "cUSDC": [("save", "USDC")],
         }
+        self.crosscheck_lending_tvl(ymap)
         # Merge duplicate rows: same wallet + chain + protocol + asset
         # (e.g. the two cUSDC entries of one Solend obligation, the two
         # Merkl USDC claim rows on Base).

@@ -32,7 +32,7 @@ import urllib.request
 HL_INFO = "https://api.hyperliquid.xyz/info"
 BASELINE_PCT = 0.00125  # standard funding, %/hr (0.01% per 8h)
 NEG_HOURS = 24  # same threshold as watch.py FUNDING_NEG_HOURS
-DEFAULT_OUT = os.path.expanduser("~/workspace/your_files/btc-funding-chart.png")
+DEFAULT_OUT = os.path.expanduser("~/.cache/alert-crypto-uptrend/btc-funding-chart.png")
 
 
 def post_json(url, payload, timeout=30):

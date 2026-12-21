@@ -221,8 +221,32 @@ def fetch_levels():
         if d and field in d:
             levels[key] = float(d[field])
             dates.add(str(d.get("d", "")))
+    mvrv = _get_json("https://api.bgeometrics.com/v1/mvrv/last") or _get_json(
+        "https://bitcoin-data.com/v1/mvrv/last")
+    if mvrv and mvrv.get("d"):
+        try:
+            asof = dt.date.fromisoformat(str(mvrv["d"])[:10])
+            age = (dt.date.today() - asof).days
+            delayed = bool(mvrv.get("delayed"))
+            print(f"MVRV {mvrv.get('mvrv')} as of {mvrv['d']}"
+                  f"{' (delayed free tier)' if delayed else ''}")
+            if age > 2:
+                print(f"STALE MVRV: bitcoin-data/BGeometrics as-of "
+                      f"{mvrv['d']} is {age} days old. Prefer CoinMetrics "
+                      "CapMVRVCur for a live MVRV read.")
+        except ValueError:
+            print(f"STALE MVRV: unparseable date {mvrv.get('d')!r}")
     if len(levels) == 3:
         date = dates.pop() if len(dates) == 1 else " / ".join(sorted(dates))
+        try:
+            asof = dt.date.fromisoformat(str(date)[:10])
+            age = (dt.date.today() - asof).days
+            if age > 2:
+                print(f"STALE MVRV: BGeometrics/bitcoin-data as-of {date} "
+                      f"is {age} days old (free tier is delayed). "
+                      "Prefer CoinMetrics CapMVRVCur for a live MVRV read.")
+        except ValueError:
+            print(f"STALE MVRV: BGeometrics date {date!r} is unparseable")
         return levels, "BGeometrics API, free tier (данные с задержкой 7 дней)", date
 
     # 2. CoinMetrics community: только realized price, как PriceUSD / MVRV.

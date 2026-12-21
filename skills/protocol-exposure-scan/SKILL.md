@@ -9,7 +9,7 @@ description: Enumerate every protocol and contract a set of wallets has ever tou
 
 <goal>Answer two questions with dated, fetched evidence: (1) which protocols and contracts have these wallets ever interacted with, and what is still live; (2) for each live position, what it pays now, how money gets in, and how money gets out — including whether the exit is currently possible at all.</goal>
 
-This skill was built from the verified scan of 2026-12-05 (8 wallets, EVM + Solana + TON). Every method below was run live that day; the Dec 5 outcomes appear as dated examples, not as current facts — re-pull everything on each run.
+This skill was built from a verified multi-chain scan (EVM + Solana + TON) on 2026-12-05. Every method below was run live that day; dated outcomes are examples, not current facts — re-pull everything on each run.
 
 ## Scope and rules
 
@@ -32,7 +32,7 @@ wallet | protocol | chain | contract | first seen | last seen | interaction type
 
 ### EVM — chains 1 / 8453 / 42161 / 10 / 137 / 56
 
-1. **Full tx history per wallet × chain:** Blockscout `txlist` + `tokentx`, paginated to the end. Working hosts (verified Dec 5, 2026): `eth.blockscout.com`, `optimism.blockscout.com`. A `User-Agent` header is required (the urllib default gets 403). The `contractaddress+sort=asc` combination 500s — filter client-side.
+1. **Full tx history per wallet × chain:** Ethereum tokentx via Routescan's keyless Etherscan-compatible API (`https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api`). Blockscout (`eth.blockscout.com`) returns HTTP 403 from this environment — do not call it. A `User-Agent` header is required. Filter by contract client-side.
 2. **Approvals:** Blockscout `getLogs` (topic0 = Approval, topic1 = wallet) + `approve()` input decoding from the txlist. If getLogs times out (Optimism did, 60s ×2), decode spenders from every `approve()` tx input instead — spender exposure is still complete; only the event-log cross-check is missing.
 3. **Labels:** Blockscout v2 verified contract names/ABIs first; then the Beefy API vault registry (`GET https://api.beefy.finance/vaults`, 3,418 vaults); then the DefiLlama protocols list (`GET https://api.llama.fi/protocols`, 9,185 protocols). Labels from any other source are marked with the source. Unresolved function selectors are recorded by hex (e.g. `0x07ed2379` on 1inch AggregationRouterV6, `0x374f435d` on Morpho Bundler3) — never guessed from the selector alone.
 4. **Where tx history is blocked** (see Coverage gaps), fall back to the ERC-4626 + `balanceOf` live read over the known contract set — that proves current positions but not history. Say so in the report.
@@ -41,7 +41,7 @@ wallet | protocol | chain | contract | first seen | last seen | interaction type
 
 - **History:** `getSignaturesForAddress` with complete pagination (limit 1000, `before` cursor), then `getTransaction` (jsonParsed, maxSupportedTransactionVersion 0) for **every** signature. Use `https://api.mainnet-beta.solana.com` only — `solana.publicnode.com` returns `[]`/`null` for history calls on this VM. JSON-RPC **batch** `getTransaction` is truncated by the egress proxy — fetch sequentially, one call at a time (~1 tx/s).
 - **Programs:** collect every invoked program ID from top-level + inner instructions; label from the Carbon decoder catalog, the Jupiter program-id-to-label API, Bitquery, Moralis, Fragmetric docs and the Substreams SVM registry. Swap-route legs (Jupiter aggregator routes touch a dozen AMMs per swap) are "swap only", not positions — a program is a position only if the wallet holds its receipt token or has an open obligation.
-- **Balances:** `getTokenAccountsByOwner` on **both** token programs — SPL `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` AND Token-2022 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`. Querying only SPL once hid fragSOL (39.807133, Token-2022 account) and faked a "sold" claim.
+- **Balances:** `getTokenAccountsByOwner` on **both** token programs — SPL `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` AND Token-2022 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`. Querying only SPL once hid a Token-2022 LST account and faked a "sold" claim.
 - **Lending (Solend / Save):** obligations via `getProgramAccounts` on `So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo` with memcmp offset 42 = wallet. An obligation holds up to 10 deposit entries, stride 88 bytes from the first reserve at offset 204 (amount = u64 LE at reserve+32). **Live shares NEVER come from `depositedAmount`** — that field is provably stale (Dec 5, 2026: one phantom duplicate USDC entry, three stale entries for positions fully withdrawn Sep 10–14, 2025). Live shares are reconciled from the obligation's tx history per reserve (cToken minted − burned, attributed via the Solend deposit/withdraw instructions). Any mismatch prints as a warning; unverifiable history prints an unpriced row, never a `depositedAmount` fallback.
 - **Flows:** figures are observed wallet token deltas in txs containing that program — one tx usually contains several programs, so the same flow is attributed to each. **Do not add flows across rows.**
 
@@ -101,7 +101,7 @@ Base `https://api.morpho.org`, keyless for reads. OpenAPI: `https://docs.morpho.
 
 Equivalent routes exist for V2 (`/v0/vaults-v2/…/position/history`, `…/position/activity`) and Blue markets (`/v0/blue/markets/…/users/…/position/history`), plus `/v0/midnight/users/{user}/transactions` — listed in the OpenAPI spec, **not live-tested** (no such positions on the test wallets).
 
-**GraphQL is current-positions-only, deprecated, retires 2027-01-31.** `POST https://api.morpho.org/graphql`, `userByAddress(address, chainId) { vaultPositions { vault { address name } state { shares assets } } }` works for current state. `marketTransactions` covers **Blue markets only** — empty for vault-only wallets. There is no vault deposit/withdraw feed in GraphQL (`history` is not a field on `User` or `Vault`).
+**Do not use GraphQL** (`POST https://api.morpho.org/graphql`): deprecated, retires 2027-01-31, and the v1 lookup misses Vault V2. Current positions: `GET /v0/vaults-v1/users/{user}/positions` and `GET /v0/vaults-v2/users/{user}/positions`. V2 vault state is `GET /v1/vaults-v2/{chain}:{address}/state` (the `/v0` v2 state route 404s).
 
 **Enter/exit via API — PARTLY, key-gated, builds calls only, never executes.** Action API `POST /v0/actions/vaults-v1/{vault}/deposit|withdraw` (and V2 equivalents), base `https://private.api.morpho.org`, key in `x-api-key`. Keyless = HTTP 403 `api_key_required` on both hosts (verified). With a key it returns the transaction calls for the wallet to sign — it never moves funds. Direct on-chain ERC-4626 `deposit`/`withdraw`/`redeem` needs no key at all.
 
@@ -141,7 +141,7 @@ A single generic 4626 script covers Morpho, Maple (ETH), Fluid, Ethena and Veran
 
 ## Coverage gaps — where the scan stops (exact, do not hide)
 
-1. **Base / Arbitrum / Polygon tx history: Cloudflare-blocked from this VM** (Blockscout 403 / connection reset on every attempt, incl. re-probes and the browser fetcher). Etherscan V2 without a key refuses those chains; Routescan is ETH-only. **BSC has no Blockscout instance** (`bsc.blockscout.com` 404). Base positions were verified instead by the ERC-4626 + `balanceOf` live read (9 known Base contracts); **Arbitrum / Polygon / BSC have no tx history AND no known vault addresses to check — fully unverified.**
+1. **Base / Arbitrum / Polygon tx history:** Blockscout is HTTP 403; Routescan tokentx is Ethereum-only; Etherscan V2 without a key refuses those chains. Base positions can still be verified by the ERC-4626 + `balanceOf` live read and Morpho REST activity. **Arbitrum / Polygon / BSC history stays unverified without a working explorer.**
 2. **Hyperliquid HLP not verifiable from EVM** — lives on Hyperliquid L1; the Arbitrum bridge path is blocked. HLP figures in the Dec 5 scan come from prior context (Hyperliquid API), not from the scan.
 3. **Solend APY n/d** — DefiLlama lists zero Solend pools; Solend API `/v1/reserves` needs reserve ids (empty for main market); `/v1/stats` confirms deposits but no per-asset rate.
 4. **Coffee TON/USDT APY n/d** — `api.swap.coffee/v1/pools` HTTP 502.
@@ -158,11 +158,11 @@ This skill is the **research** half; `crypto-portfolio-sentry` is the **daily al
 
 ## Sources (all keyless, verified 2026-12-05)
 
-- Blockscout txlist/tokentx + getLogs: `eth.blockscout.com`, `optimism.blockscout.com` (full pagination).
+- Ethereum tokentx: Routescan `https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api` (Blockscout is HTTP 403).
 - Blockscout v2 addresses + smart-contracts (verified names/ABIs); selector decoding from on-chain ABIs + keccak.
 - Beefy API `https://api.beefy.finance/vaults` (3,418 vaults); DefiLlama `https://api.llama.fi/protocols` (9,185 protocols); DefiLlama yields `https://yields.llama.fi/pools`.
 - publicnode RPCs (ethereum, optimism, base) for all ERC-4626 + balanceOf reads.
 - Solana RPC `https://api.mainnet-beta.solana.com`; labels from Carbon decoder catalog, Jupiter program-id-to-label API, Bitquery, Moralis, Fragmetric docs, Substreams SVM registry.
 - TonAPI v2 (no key): events with `before_lt` pagination, completeness verified by re-query.
-- Morpho: `https://api.morpho.org/graphql` (deprecated, retires 2027-01-31), REST v0 `https://api.morpho.org` (OpenAPI `https://docs.morpho.org/openapi.json`, 76 paths), docs `https://docs.morpho.org/api/`.
+- Morpho REST `https://api.morpho.org` (v1 and v2 vaults; OpenAPI `https://docs.morpho.org/openapi.json`). GraphQL is deprecated and is not used.
 - Solend API `https://api.solend.fi/v1/stats`; DeDust API `https://api.dedust.io/v2/pools`; AlphaGrowth TON yields; Ethena cooldown-zero (2026-11-26); HLP lockup (Hyperliquid docs); Jupiter Lend Earn (docs.jup.ag).

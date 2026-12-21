@@ -361,8 +361,9 @@ governs whatever advice comes out.
 - Insider / congress / 13F signal weights →
   [`smart-money-signals`](../smart-money-signals/SKILL.md)
   (signals, never vetoes — the analyst weighs them)
-- Crypto token fundamentals →
+- Crypto / DeFi / on-chain questions →
   [`analyst-crypto`](../analyst-crypto/SKILL.md)
+  (crypto-native registry and decision checklists)
 - Testing any claim → `backtest` skill in the backtest repo
   (`.agents/skills/backtest/`, dzianisv/NonFinancialAdviceAgents),
   ledger `backtests/hypotheses.md`, suites `backtests/<name>/`.

@@ -1,60 +1,75 @@
 #!/usr/bin/env python3
 """Discover Morpho vault positions for wallet addresses.
 
-Optional helper, not part of the daily alert. Reuses DefiAlerts'
-src/discover.ts approach (Morpho GraphQL `userByAddress`) rewritten
-in stdlib-only Python — keyless, no RPC, no web3.
+Optional helper, not part of the daily alert. Uses Morpho REST
+(keyless). GraphQL is deprecated (removal 2027-01-31) and the v1
+lookup misses Vault V2 positions — this script queries both:
+
+    GET /v0/vaults-v1/users/{user}/positions
+    GET /v0/vaults-v2/users/{user}/positions
 
 Wallet addresses come from the command line ONLY and are never
-stored anywhere: no address is hardcoded in this script or in the
-skill. The owner passes his wallets each run.
+stored anywhere.
 
 Usage:
-    python3 discover.py <wallet> [<wallet> ...] [--chain 1|8453]
+    python3 discover.py <wallet> [<wallet> ...] [--chain 1|8453|all]
 
-Prints one line per live vault position (assetsUsd > 0):
-wallet, chain, vault name, vault address, assets USD.
+Prints one line per live vault position:
+wallet, version, chain, vault address, shares, assets.
 Exit 0 even when a wallet has no positions; a failed query for one
-wallet/chain prints an error and the rest still run.
+wallet/version prints an error and the rest still run.
 """
 
 import argparse
 import json
 import sys
+import urllib.parse
 import urllib.request
 
-MORPHO_GRAPHQL = "https://api.morpho.org/graphql"
+MORPHO_API = "https://api.morpho.org"
 CHAINS = {"ethereum": 1, "base": 8453}
-
-QUERY = """
-query GetPositions($address: String!, $chainId: Int!) {
-  userByAddress(address: $address, chainId: $chainId) {
-    vaultPositions {
-      vault { address name }
-      state { assetsUsd }
-    }
-  }
-}
-"""
+VERSIONS = (
+    ("v1", "/v0/vaults-v1/users/{user}/positions"),
+    ("v2", "/v0/vaults-v2/users/{user}/positions"),
+)
 
 
-def fetch_positions(wallet, chain_name, chain_id):
-    body = json.dumps({"query": QUERY, "variables": {
-        "address": wallet.lower(), "chainId": chain_id}}).encode()
+def fetch_json(url):
     req = urllib.request.Request(
-        MORPHO_GRAPHQL, data=body,
-        headers={"Content-Type": "application/json",
-                 "User-Agent": "crypto-portfolio-sentry/1.0"})
+        url, headers={"User-Agent": "crypto-portfolio-sentry/1.0",
+                      "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
-        data = json.load(r)
-    user = (data.get("data") or {}).get("userByAddress") or {}
+        return json.load(r)
+
+
+def fetch_positions(wallet, chain_id=None):
     out = []
-    for p in user.get("vaultPositions") or []:
-        assets = (p.get("state") or {}).get("assetsUsd") or 0
-        vault = p.get("vault") or {}
-        if assets > 0 and vault.get("address"):
-            out.append((chain_name, vault.get("name") or vault["address"],
-                        vault["address"], float(assets)))
+    for version, path in VERSIONS:
+        params = {"limit": "100", "active_only": "true"}
+        if chain_id is not None:
+            params["chain_ids"] = str(chain_id)
+        cursor = None
+        while True:
+            q = dict(params)
+            if cursor:
+                q["cursor"] = cursor
+            url = (MORPHO_API + path.format(user=wallet) + "?"
+                   + urllib.parse.urlencode(q))
+            data = fetch_json(url)
+            for row in data.get("data") or []:
+                shares = float(row.get("shares") or 0)
+                if shares <= 0:
+                    continue
+                out.append((
+                    version,
+                    row.get("chain_id"),
+                    row.get("vault_address"),
+                    shares,
+                    row.get("assets"),
+                ))
+            cursor = data.get("cursor")
+            if not cursor:
+                break
     return out
 
 
@@ -65,23 +80,19 @@ def main():
                     default="all", help="which chain(s) to query (default all)")
     args = ap.parse_args()
 
-    chains = ([(args.chain, CHAINS[args.chain])] if args.chain != "all"
-              else sorted(CHAINS.items(), key=lambda kv: kv[1]))
-    found = 0
+    chain_id = None if args.chain == "all" else CHAINS[args.chain]
     for wallet in args.wallets:
-        wallet_found = 0
-        for chain_name, chain_id in chains:
-            try:
-                positions = fetch_positions(wallet, chain_name, chain_id)
-            except Exception as e:
-                print(f"ERROR {wallet[:10]}.. on {chain_name}: {e}")
-                continue
-            for cname, vname, vaddr, assets in positions:
-                found += 1
-                wallet_found += 1
-                print(f"{wallet} | {cname} | {vname} | {vaddr} | ${assets:,.2f}")
-        if wallet_found == 0:
+        try:
+            positions = fetch_positions(wallet, chain_id)
+        except Exception as e:
+            print(f"ERROR {wallet[:10]}..: {e}")
+            continue
+        if not positions:
             print(f"{wallet}: no live Morpho vault positions")
+            continue
+        for version, cid, vault, shares, assets in positions:
+            print(f"{wallet} | {version} | chain {cid} | {vault} | "
+                  f"shares {shares:.6g} | assets {assets}")
     return 0
 
 
