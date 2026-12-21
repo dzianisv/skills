@@ -90,7 +90,7 @@ Proposal only — the user did not approve the funds, levels, or start date (Dec
 
 When reporting a run, the table carries the five inputs per row (or the key ones: vs MA, slope, volume signature, RS, base, market stage) — a stage label without its inputs is not a Weinstein call. `--asof YYYY-MM-DD` reruns the check as of that US Eastern date (historical reruns only; the latest completed week on/before that date is used).
 
-## Telegram delivery (Dec 13, 2026 — same as alert-crypto-uptrend)
+## Telegram delivery (Dec 13, 2026 — same as crypto-alert-uptrend)
 
 Every alert that goes to the Stocks chat also goes to Telegram via the bot @MichaelBurryTraderBot (chat_id 1916982742), same text, via `python3 ~/workspace/custom-connectors/custom.telegram/bin/send_message.py 1916982742 "<text>"`. Dip-chart alerts also send the chart as a photo via `send_photo.py 1916982742 <chart.png> "<short caption>"` after the text. Silent runs stay silent in both channels. A Telegram send failure never blocks or replaces the chat alert — log it and report it.
 
