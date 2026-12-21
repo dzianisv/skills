@@ -28,6 +28,21 @@ Two layers, both daily:
    against the story. The cron body carries the owner's position list
    (never in this skill).
 
+## History audit output (always)
+
+**Realized vs unrealized, per-protocol attribution (strict):**
+
+- Always separate **realized yield (in-kind tokens and USD)** from **unrealized spot price moves**. If the underlying token was withdrawn and kept or re-staked without being sold, never report a later token price drop as a realized vault loss.
+- Attribute PnL **per protocol / per transaction leg**. Never lump a separate wrapper/AMM trade (e.g., a PT/YT swap), perp margin, or bridge fee into the underlying vault's PnL.
+- Never headline a combined loss figure without first showing the realized vault yield separately from unrealized spot moves and side trades.
+
+## Pre-entry / roll sanity gate
+
+Before signing any entry into or roll of a yield pool or a PT/YT fixed-rate AMM:
+
+- **PT / fixed-yield protocols (e.g., Pendle, FIVA):** verify `PT received > USD value of collateral sent`, measured *after* slippage and fees. If `PT received < USD value sent` (negative implied APY, i.e. buying PT above par in a thin AMM), **abort** — that locks in a guaranteed loss at maturity.
+- **Slippage cap:** never enter or roll a yield pool if entry/roll slippage exceeds `0.5%` (or about one month of expected yield).
+
 ## Watchlist (protocols, not positions)
 
 | Asset | Story that must hold | What breaks it |
