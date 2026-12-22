@@ -69,13 +69,16 @@ state-only and never issues a buy call; the full check decides):
 
 Usage:
   python3 check_uptrend.py [--tickers VOO QQQ] [--state PATH]
-      [--asof YYYY-MM-DD]
-Prints one line per ticker: SIGNAL | KNIFE-BUY | KNIFE | QUIET, with
-close, 30-week MA, volume ratio and the knife legs, plus the five
-Weinstein inputs above. A PROVISIONAL tag means the latest Friday
-price is missing — no alert, no state change. A week can fire both
-SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY and reclaim=true is
-printed. Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET.
+      [--asof YYYY-MM-DD] [--test-notify]
+Prints one line per ticker: SIGNAL | KNIFE-BUY | KNIFE | KNIFE-OVER |
+QUIET, with close, 30-week MA, volume ratio and the knife legs, plus
+the five Weinstein inputs above. A PROVISIONAL tag means the latest
+Friday price is missing — no alert, no state change. A week can fire
+both SIGNAL and KNIFE-BUY; the verdict is KNIFE-BUY and reclaim=true
+is printed. Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL >
+KNIFE-OVER > QUIET. KNIFE-OVER fires when a ticker's knife episode
+ends (the gate clears after having been true) — the broad-ETF exit
+event from the skill.
 --asof evaluates as of that US Eastern date (historical reruns only);
 the latest completed week on/before that date is used. Default is
 today (US Eastern).
@@ -84,11 +87,25 @@ untouched — never alert on stale data).
 State: JSON at --state (default ~/.cache/alert-stocks-uptrend/state.json),
 per ticker the last alerted signal week, the last alerted knife-buy
 week, the first week of the current knife episode, and the last stage.
+Top-level keys chat_id / notify_cmd / photo_cmd configure Telegram
+delivery (crypto-alert-uptrend pattern, Dec 21, 2026): the script
+itself sends each firing alert to Telegram via notify_cmd
+(<cmd> <chat_id> <text>) when it fires, and prints TELEGRAM SENT /
+TELEGRAM PENDING / TELEGRAM FAILED. A Telegram failure never blocks
+the run, the state update, or the chat alert — the job's batched
+Telegram message includes any alert whose line says TELEGRAM FAILED,
+as fallback. With no chat_id or notify_cmd configured, alerts print
+TELEGRAM PENDING and nothing is sent. No token or chat id lives in
+this script or in the skill — the notifier owns authentication, and
+the chat id lives only in the local state file.
+--test-notify sends a test message through the configured notifier
+and exits without running the check or touching alert state.
 """
 import argparse
 import datetime
 import json
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -98,6 +115,85 @@ import yfinance as yf
 DEFAULT_STATE = os.path.expanduser("~/.cache/alert-stocks-uptrend/state.json")
 RS_BENCHMARK = "SPY"
 BASE_BAND = 0.05  # weekly close within +/-5% of the 30-week MA = basing
+# Verdicts that send a Telegram alert (crypto-alert-uptrend pattern).
+TELEGRAM_VERDICTS = ("KNIFE", "KNIFE-BUY", "SIGNAL", "KNIFE-OVER")
+
+
+def send_telegram(state, text):
+    """Send one alert text via the state's notify_cmd, crypto-style.
+
+    Returns "sent" / "pending" / "failed". Never raises: a Telegram
+    failure must never block the run, the state update, or the chat
+    alert — the job falls back to its batched Telegram message for any
+    alert whose line says TELEGRAM FAILED.
+    """
+    chat_id = state.get("chat_id")
+    notify_cmd = state.get("notify_cmd")
+    if not chat_id or not notify_cmd:
+        return "pending"
+    try:
+        proc = subprocess.run(
+            list(notify_cmd) + [str(chat_id), text],
+            capture_output=True, text=True, timeout=60)
+    except Exception as e:  # noqa: BLE001 - transport failure is a status
+        print(f"TELEGRAM FAILED: {e}", file=sys.stderr)
+        return "failed"
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip().splitlines()
+        print(f"TELEGRAM FAILED: rc={proc.returncode} "
+              f"{err[-1] if err else ''}", file=sys.stderr)
+        return "failed"
+    return "sent"
+
+
+def alert_text(r):
+    """Plain-English alert text for a firing verdict, per the skill's
+    message parts (same facts the job puts in the chat batch)."""
+    week = r["week"]
+    if r["verdict"] == "KNIFE":
+        branches = []
+        if r["knife_dd"]:
+            branches.append(f"drawdown {r['dd']:+.2%} from the 52-week high")
+        if r["knife_ma"]:
+            branches.append("close below a falling 30-week MA")
+        return (
+            f"STOCKS ALERT — {r['ticker']} falling knife, don't buy. "
+            f"Week ending {week}, close ${r['last_close']:.2f} "
+            f"({' and '.join(branches)}). Buys in knife weeks win the "
+            f"strict outcome only ~32% of the time. No tranche is due — "
+            f"the cash-deployment plan is unapproved. Regular weekly "
+            f"buys continue.")
+    if r["verdict"] == "KNIFE-BUY":
+        text = (
+            f"STOCKS ALERT — {r['ticker']} knife-buy signal. Week ending "
+            f"{week}, close ${r['last_close']:.2f}. VIX "
+            f"{r['vix_prev']:.2f} -> {r['vix_now']:.2f} (fade), close "
+            f"location {r['loc']:.2f} (top third), DXY spread "
+            f"{r['dxy_spread']:+.2%} (below its 10-week average). "
+            f"Backtest O1 90.0% (18/20, both halves 90%). Caveats: n=20 "
+            f"on 12 distinct weeks, legs selected on full-history "
+            f"evidence, next live fire is the first true out-of-sample "
+            f"test. High-conviction signal, not a routine entry. No "
+            f"tranche is due — cash allocation is undecided.")
+        if r["reclaim"]:
+            text += " The same week also reclaimed the 30-week MA."
+        return text
+    if r["verdict"] == "SIGNAL":
+        return (
+            f"STOCKS ALERT — {r['ticker']} reclaimed the 30-week MA. "
+            f"Week ending {week}, close ${r['last_close']:.2f} vs MA "
+            f"${r['last_ma']:.2f}, MA slope {r['slope10']:+.2%}, volume "
+            f"ratio {r['vol_ratio']:.2f} vs the 12-week average. The "
+            f"reclaim rule is a ~50% signal (50.4% combined) — a watch, "
+            f"not an edge. This is the signal to move cash on — your "
+            f"decision, not an order.")
+    if r["verdict"] == "KNIFE-OVER":
+        return (
+            f"STOCKS ALERT — {r['ticker']} knife over. Week ending "
+            f"{week}, close ${r['last_close']:.2f}, the knife gate has "
+            f"cleared. The falling-knife episode that started "
+            f"{r['knife_start_week']} is over.")
+    return ""
 
 
 def load_daily(ticker, period="3y"):
@@ -297,6 +393,11 @@ def check_ticker(ticker, state, vix_w, dxy_w, spy_daily, today):
         verdict = "KNIFE"
     elif reclaim and not knife and prev_signal_week != week:
         verdict = "SIGNAL"
+    elif (not knife and tstate.get("knife_start_week") is not None):
+        # Knife episode ends: the gate cleared after having been true.
+        # The broad-ETF exit event (and a VOO/QQQ knife ending, same
+        # rule) — fires once, when the episode closes.
+        verdict = "KNIFE-OVER"
     return {
         "ticker": ticker, "week": week, "last_close": last_close,
         "last_ma": last_ma, "vs_ma": vs_ma, "slope10": slope10,
@@ -309,6 +410,7 @@ def check_ticker(ticker, state, vix_w, dxy_w, spy_daily, today):
         "reclaim": reclaim, "knife_buy": knife_buy, "action": action,
         "verdict": verdict, "above": above, "provisional": provisional,
         "is_new_knife": is_new_knife,
+        "knife_start_week": tstate.get("knife_start_week"),
         "close_raw_last": float(close_raw.iloc[-1]),
     }
 
@@ -344,7 +446,28 @@ def main():
     ap.add_argument("--asof", default=None,
                     help="evaluate as of this US Eastern date "
                          "(YYYY-MM-DD); historical reruns only")
+    ap.add_argument("--test-notify", action="store_true",
+                    help="send a test message through the state's "
+                         "notify_cmd and exit without running the check "
+                         "or touching alert state")
     args = ap.parse_args()
+
+    try:
+        state = {}
+        if os.path.exists(args.state):
+            with open(args.state) as f:
+                state = json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"ERROR: cannot read state {args.state}: {e}", file=sys.stderr)
+        return 1
+
+    if args.test_notify:
+        status = send_telegram(
+            state,
+            "TEST — stocks alert Telegram delivery via check_uptrend.py "
+            "notify_cmd (no alert state touched).")
+        print(f"TELEGRAM {status.upper()}")
+        return 0 if status in ("sent", "pending") else 1
 
     if args.asof:
         try:
@@ -357,15 +480,6 @@ def main():
         # US Eastern date: Bangkok Saturday is still US Friday
         today = datetime.datetime.now(
             datetime.timezone(datetime.timedelta(hours=-5))).date()
-
-    try:
-        state = {}
-        if os.path.exists(args.state):
-            with open(args.state) as f:
-                state = json.load(f)
-    except (OSError, ValueError) as e:
-        print(f"ERROR: cannot read state {args.state}: {e}", file=sys.stderr)
-        return 1
 
     try:
         vix_w = weekly_close("^VIX")
@@ -423,7 +537,15 @@ def main():
         tstate["last_stage"] = r["stage"]
         tstate["last_week"] = r["week"]
         state[r["ticker"]] = tstate
-        print(line)
+        # Telegram, crypto pattern: the script sends each firing alert
+        # itself via the state's notify_cmd. Failure never blocks the
+        # run or the state write — the line says TELEGRAM FAILED and
+        # the job's batched Telegram message covers it as fallback.
+        telegram = ""
+        if r["verdict"] in TELEGRAM_VERDICTS:
+            status = send_telegram(state, alert_text(r))
+            telegram = f" TELEGRAM {status.upper()}"
+        print(line + telegram)
 
     try:
         os.makedirs(os.path.dirname(args.state) or ".", exist_ok=True)

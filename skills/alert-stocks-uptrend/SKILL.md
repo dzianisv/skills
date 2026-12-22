@@ -62,6 +62,7 @@ Proposal only — the user did not approve the funds, levels, or start date (Dec
 1. **KNIFE.** The knife gate first turns true for a ticker (one alert per knife episode). Message: ticker, week, close, which branch fired (drawdown −X% from the 52-week high and/or below a falling 30-week MA), the fail rate (buys in knife weeks win the strict outcome only ~32% of the time). No tranche is due (unapproved proposal).
 2. **KNIFE-BUY.** VIX fade AND close in the top third of the week's range AND DXY below its 10-week average, in a knife week (all legs at the signal week's Friday close, first-completion only). Message: ticker, week, close, VIX last week → this week, close location, DXY spread, the backtest (90.0%, 18/20, both halves 90%) AND the caveats (n=20 on 12 distinct weeks; legs selected on full history; next live fire is the first true out-of-sample test) — and that it is a high-conviction signal, not a routine entry; no tranche due (plan unapproved). No remainder is due — cash allocation is undecided until the user approves a plan. A knife-buy week can coincide with a reclaim week; when both fire, report KNIFE-BUY (the stronger signal) and note the reclaim.
 3. **RECLAIM (SIGNAL).** First weekly close above the 30-week SMA after at least one prior weekly close below it — and NOT in a knife week (a reclaim inside a knife is a fade, 26.7%, and does not fire). Message: ticker, week, close, 30-week MA, analysis only, no tranche due. Side note in the message: whether this week's volume was above or below the 12-week average (volume ratio) — context only, never a condition.
+4. **KNIFE-OVER.** The knife gate clears after having been true — the episode that started on the recorded `knife_start_week` is over. Fires once, when the episode closes. Message: ticker, week, close, the episode start week, and that the falling-knife episode is over. (The broad-ETF exit event; same rule for VOO/QQQ.)
 
 ## Rules
 
@@ -72,7 +73,7 @@ Proposal only — the user did not approve the funds, levels, or start date (Dec
 5. **If the data fetch fails, log the failure and stay silent.** Never alert on stale data.
 6. **No private data in this skill:** no holdings, no position sizes, no account ids.
 7. **Knife-buy is evaluated exactly as backtested.** Same-week AND of the three legs, knife-gated at the signal week, first-completion only on the VIX fade. Never fire on a mid-week reading, never fire twice on one falling-VIX run, never alert on the VIX fade alone (48.0% on the strict outcome) or on location or the dollar alone.
-8. **The knife gate excludes the reclaim, and KNIFE-BUY outranks KNIFE.** Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > QUIET. One KNIFE alert per knife episode (state tracks the episode's first week); a knife-buy week inside an open episode reports KNIFE-BUY, not KNIFE.
+8. **The knife gate excludes the reclaim, and KNIFE-BUY outranks KNIFE.** Verdict precedence: KNIFE-BUY > KNIFE > SIGNAL > KNIFE-OVER > QUIET. One KNIFE alert per knife episode (state tracks the episode's first week); a knife-buy week inside an open episode reports KNIFE-BUY, not KNIFE.
 9. **Provisional week: never alert on it.** If the latest Friday's price is not published yet (Close NaN in Yahoo — the row exists but the price is missing), the weekly bar silently reuses the prior day's close. The script reports the would-be verdict as PROVISIONAL and never alerts on it or touches state; the alert fires when the week completes. Found Dec 5, 2026: the Dec 4 week printed Dec 3 closes while Dec 4 Close was NaN.
 10. **QUIET is not "wait" — the script action is the answer (Dec 8, 2026 incident).** Before telling the user to buy or wait on any checked ETF, run `check_uptrend.py` for that ticker and state its `action` verbatim with close, MA, drawdown, knife and stage. `action=stage-2` means only simplified Stage 2 (above the MA, no knife) — not a buy call; the full analyst-weinstein check decides — the latest completed Friday IS the confirmation; never invent an extra Friday wait, and never convert `QUIET` (no new alert) into "do not buy". `QUIET` only means no new notification fired. The reclaim/Friday rule gates tickers BELOW the MA (transition/Stage 4); it never delays a Stage 2 ticker already above it. Incident: Dec 7–8, 2026 the agent told the user all evening to wait on SCHD/VTV although the Dec 4 close already printed Stage 2, no knife, `stage-2` — that error must not repeat.
 
@@ -90,21 +91,64 @@ Proposal only — the user did not approve the funds, levels, or start date (Dec
 
 When reporting a run, the table carries the five inputs per row (or the key ones: vs MA, slope, volume signature, RS, base, market stage) — a stage label without its inputs is not a Weinstein call. `--asof YYYY-MM-DD` reruns the check as of that US Eastern date (historical reruns only; the latest completed week on/before that date is used).
 
-## Telegram delivery (Dec 13, 2026 — same as crypto-alert-uptrend)
+## Telegram delivery (Dec 21, 2026 — crypto-alert-uptrend pattern)
 
-Every alert that goes to the Stocks chat also goes to Telegram via the bot @MichaelBurryTraderBot (chat_id 1916982742), same text, via `python3 ~/workspace/custom-connectors/custom.telegram/bin/send_message.py 1916982742 "<text>"`. Dip-chart alerts also send the chart as a photo via `send_photo.py 1916982742 <chart.png> "<short caption>"` after the text. Silent runs stay silent in both channels. A Telegram send failure never blocks or replaces the chat alert — log it and report it.
+The script owns Telegram delivery, exactly like `watch.py` in
+crypto-alert-uptrend. The job posts the same text to the Stocks chat;
+the script sends it to Telegram itself when the alert fires.
+
+- Config lives in the state file only, never in this skill or the
+  script: `chat_id` (the Telegram chat with the bot), `notify_cmd`
+  (any command that sends a message when called as
+  `<cmd> <chat_id> <text>`), `photo_cmd` (any command that sends a
+  photo when called as `<cmd> <chat_id> <photo_path> <caption>`).
+  Both state files carry them
+  (`voo-qqq-uptrend-state.md`, `etf-knife-state.json`):
+  `notify_cmd` = `["python3", "<workspace>/custom-connectors/custom.telegram/bin/send_message.py"]`,
+  `photo_cmd` = the same path with `send_photo.py`. The token and the
+  chat id never go in this skill, in the script, or in the job body —
+  the notifier owns authentication, and the chat id lives only in the
+  local state files.
+- Every firing alert (KNIFE, KNIFE-BUY, SIGNAL, KNIFE-OVER) is sent
+  to Telegram by the script with the plain-English text from the
+  signal sections below, and the run line ends with
+  `TELEGRAM SENT`. With no `chat_id` or `notify_cmd` configured, the
+  line ends with `TELEGRAM PENDING` and nothing is sent.
+- **Failure isolation is absolute:** a Telegram send failure never
+  blocks the run, the state update, or the chat alert — the line ends
+  with `TELEGRAM FAILED` and the job's batched Telegram message
+  includes that alert as fallback. Silent runs stay silent in both
+  channels.
+- **Verify the path with `--test-notify`:** `check_uptrend.py
+  --state <state> --test-notify` sends a test message through the
+  configured notifier and exits without running the check or touching
+  alert state.
+- **Dip chart:** the chart is built by the job's dip step, not by
+  this script, so it still goes out from the job — Telegram photo via
+  `photo_cmd` from the state file (short caption; the full alert text
+  already went out as its own message), chat as an attachment. A
+  photo-send failure never blocks, delays or replaces the text alert.
+- **Batching change (Dec 21, 2026):** the job's one batched Telegram
+  message now covers only the checks the script does not send itself
+  (dip, VOO→VTV switch, PHYS/gold, CapEx guides, broad-ETF drawdown
+  crossings). Uptrend alerts arrive on Telegram straight from the
+  script when they fire — so on a day when both an uptrend alert and
+  another check fire, Telegram gets two messages instead of one
+  batched message. Chat still gets one batch. This is the crypto
+  pattern: per-alert delivery, not per-run batching.
 
 ## Running the check
 
 ```bash
-~/workspace/.stocks-venv/bin/python scripts/check_uptrend.py [--tickers VOO QQQ] [--state PATH] [--asof YYYY-MM-DD]
+~/workspace/.stocks-venv/bin/python scripts/check_uptrend.py [--tickers VOO QQQ] [--state PATH] [--asof YYYY-MM-DD] [--test-notify]
 ```
 
-Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, or `QUIET`, with close, 30-week MA, volume ratio, Weinstein stage, plain action, the knife legs (VIX last week → this week, close location, DXY spread, drawdown, knife-gate state and which branch fired), and the full five-input Weinstein state (price vs MA + slope, 12-week up/down volume signature, Mansfield RS vs SPY, base weeks/range, SPY market stage + breadth — see "The five-input output" above). When reporting a run to the user — on an alert, or when he asks to see the results — present ALL checked tickers (VOO, QQQ, VXUS, VTV, SCHD) as one table: Ticker | Close (date) | Drawdown % | 30-week MA | MA slope 10w | Price vs MA | Volume 12w (up/down, distrib) | RS 26w / vs 52w avg | Base weeks | Market (SPY stage) | Knife now | Weinstein stage | Action. Knife now is the current gate (`knife=True/False`), separate from the alert verdict: an already-alerted knife episode can print `QUIET` while the knife is still on, and the table must still say knife = yes. Action mapping: `action` is a state only, never a buy call: `knife-buy` / `knife` / `stage-2` / `transition` / `stage-4`. Never report only the firing ticker and never paste raw script lines as the report. A `PROVISIONAL` tag means the latest Friday price is missing — no alert, no state change. Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife-buy week, the first week of the current knife episode, and the last stage. The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
+Prints one line per ticker: `SIGNAL`, `KNIFE-BUY`, `KNIFE`, `KNIFE-OVER`, or `QUIET`, with close, 30-week MA, volume ratio, Weinstein stage, plain action, the knife legs (VIX last week → this week, close location, DXY spread, drawdown, knife-gate state and which branch fired), and the full five-input Weinstein state (price vs MA + slope, 12-week up/down volume signature, Mansfield RS vs SPY, base weeks/range, SPY market stage + breadth — see "The five-input output" above). A firing line ends with `TELEGRAM SENT` / `TELEGRAM PENDING` / `TELEGRAM FAILED` — the script sends the alert to Telegram itself (see "Telegram delivery"). `--test-notify` sends a test message through the configured notifier and exits without running the check or touching alert state. When reporting a run to the user — on an alert, or when he asks to see the results — present ALL checked tickers (VOO, QQQ, VXUS, VTV, SCHD) as one table: Ticker | Close (date) | Drawdown % | 30-week MA | MA slope 10w | Price vs MA | Volume 12w (up/down, distrib) | RS 26w / vs 52w avg | Base weeks | Market (SPY stage) | Knife now | Weinstein stage | Action. Knife now is the current gate (`knife=True/False`), separate from the alert verdict: an already-alerted knife episode can print `QUIET` while the knife is still on, and the table must still say knife = yes. Action mapping: `action` is a state only, never a buy call: `knife-buy` / `knife` / `stage-2` / `transition` / `stage-4`. Never report only the firing ticker and never paste raw script lines as the report. A `PROVISIONAL` tag means the latest Friday price is missing — no alert, no state change. Exit 0 when the check ran, exit 1 when the data fetch failed (state untouched). State defaults to `~/.cache/alert-stocks-uptrend/state.json` and holds, per ticker, the last alerted signal week, the last alerted knife-buy week, the first week of the current knife episode, and the last stage, plus the Telegram config (`chat_id`, `notify_cmd`, `photo_cmd` — see "Telegram delivery"). The script is the only alerter. A schedule runs the script (or an agent runs it and reports); the script decides whether a signal fired. No agent judgment in between.
 
 ## Done when
 
-- A run prints KNIFE only on the first week of a new knife episode (gate first true), KNIFE-BUY only on a new knife-buy week (all three legs, knife-gated, first-completion), SIGNAL only on a new weekly-close reclaim outside a knife week, QUIET otherwise.
+- A run prints KNIFE only on the first week of a new knife episode (gate first true), KNIFE-BUY only on a new knife-buy week (all three legs, knife-gated, first-completion), SIGNAL only on a new weekly-close reclaim outside a knife week, KNIFE-OVER only on the week the gate clears after an episode, QUIET otherwise.
+- A firing line ends with `TELEGRAM SENT` (alert delivered to Telegram by the script), `TELEGRAM PENDING` (no notifier configured — nothing sent), or `TELEGRAM FAILED` (send failed — the job's batched Telegram message covers it as fallback). A Telegram failure never blocks the run, the state update, or the chat alert.
 - A reclaim inside a knife week never prints SIGNAL.
 - A run on a provisional week (latest Friday price missing) prints PROVISIONAL, returns QUIET and leaves the state file untouched.
 - A mid-week run never alerts on the unfinished week.
