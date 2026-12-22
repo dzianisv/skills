@@ -36,6 +36,14 @@
 
 - Name what you already checked when you do ask.
 
+## A search that finds nothing proves nothing
+
+- Check the search itself before you report that something does not exist. Re-run it with different query terms, a different folder or account, and a wider time window, and name what you checked.
+
+- Never present a failed search as a fact. Say what you searched and what scope it covered, not that the thing does not exist.
+
+- Treat the absence of a notice the same way. No bounce notice seen is not proof an email was delivered, and no code found in one inbox is not proof no code was sent. (2026-12-21: the Instagram boost job reported no verification-code email existed while three codes sat in dzianisvv Gmail, and the USDR audit walked back a true bounce claim to unconfirmed because its search found no bounce notice, until the notice itself was read.)
+
 ## Vet every item in a shortlist
 
 - Give every item in a shortlist its own source, named beside the item.
@@ -52,9 +60,15 @@
 
 - Reconcile the total from the listed positions before you report it and flag any gap between the sheet total and the position total.
 
+- Before chasing a gap between records, state in one line what decision the gap would change, and drop the chase when it changes no decision. (2026-12-14: the GOOG gap was about 26 shares, about $7,000, and changed no decision, but it was chased through Gmail and Drive until the user asked why it mattered.)
+
 - Use the cost basis the user or the statement gives and name it with the price you compare it against.
 
 - Treat a lookalike symbol as a different holding until the full symbol and the account context confirm it is the same one.
+
+- Treat a position in one view of a list as unstable, not as an identity. Different views of the same list show different orders and counts, so verify the item itself by its photo, title, or date before you act on it.
+
+- When the user cannot tell items apart by number, show the items themselves and get his pick instead of arguing from indices. (2026-12-21: album photo indices mapped to different photos in the shared-link view and in Google Photos order, and the user said "I don't know what is photo 15 or 16".)
 
 ## Check places, hours, and routes live
 
@@ -79,6 +93,8 @@
 - Use a fresh screenshot from the current build for a current button or layout and never offer an older screenshot as the new one.
 
 - Say the artifact is not delivered yet when the user cannot see it and fix the delivery before you describe its contents again.
+
+- When the user says they cannot see an image, do not re-attach the same file — deliver it as a hosted link instead, and confirm they can open it. (2026-12-19: the NKE earnings chart was re-attached twice and still did not render; the direct link opened.)
 
 - A message or email send is reported as sent only when the send is confirmed; collecting addresses, drafting, or opening the compose view is reported as "nothing sent", never as the send. (2026-12-14: Model S seller messages approved via Gmail were never sent — the browser task only collected relay addresses.)
 

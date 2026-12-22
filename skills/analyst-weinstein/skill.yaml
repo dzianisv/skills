@@ -11,8 +11,8 @@ skill_improvement:
     proxy_metric_id: user_corrections_in_stage_calls
     success_criterion: No user corrections in stage analysis citing a stage label that contradicts its stated inputs (above all the precision rule — no stage 4 call while the 30-week MA still rises), an undated figure, or a timing verdict presented as a fundamentals verdict.
     window_days: 14
-  rationale: 'Created 2026-11-23 on Den''s order (voice call) as the timing counterpart to analyst-peter-lynch, after the NVDA stage discussion: price $125.53 was 39.6% below a still-rising 30-week MA ($207.83, +2.9% over 10 weeks) with distribution volume and RS -37.2% over 26 weeks — first called stage 4 in conversation, corrected to late stage 3 transitioning to 4. The skill exists so the full criteria set, the operational definitions and the precision rule are applied identically every run.'
-  review_after: 2026-12-07T00:00:00.000000+00:00
-  reviewed_at: 2026-11-23T00:00:00.000000+00:00
-  run_id: sirun_analyst_weinstein_creation_2026_11_23
+  rationale: 'Created 2026-11-23 on Den''s order (voice call) as the timing counterpart to analyst-peter-lynch, after the NVDA stage discussion: price $125.53 was 39.6% below a still-rising 30-week MA ($207.83, +2.9% over 10 weeks) with distribution volume and RS -37.2% over 26 weeks — first called stage 4 in conversation, corrected to late stage 3 transitioning to 4. The skill exists so the full criteria set, the operational definitions and the precision rule are applied identically every run. Dec 19, 2026 re-review (no content change): the user caught a buy-screen answer that labelled TSM stage 4 and SCHD "closest to buyable" without running this skill — the TSM label contradicted the precision rule (MA flat at -0.1%, stage 4 requires a declining MA) and the redo corrected it to stage 1/3 zone. The failure was non-use of this skill, not a missing rule: rule 4 already forbids the label, and the Dec 19 exec-retro paste-output gate in alert-stocks-uptrend (be52200) now enforces running the five-input check before any stage label is stated. The Dec 19 correction counts against the measurement criterion for this window; the fix landed in the alert skill, not here. Dec 21, 2026 restoration by this run: the Dec 21 sync reset dropped this Dec 19 re-review note from the rationale; restored here.'
+  review_after: 2027-01-21T07:51:00.000000+00:00
+  reviewed_at: 2026-12-21T07:51:00.000000+00:00
+  run_id: sirun_1797925866546_skill_improvement
   status: active

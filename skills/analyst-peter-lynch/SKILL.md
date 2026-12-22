@@ -42,6 +42,8 @@ Use the name's own 5–10 year EPS and revenue pattern, size, dividend record, c
 
 **A "broken" growth story is often a re-classification, not an automatic sale** (*One Up*, Ch. 7): a fast grower that stalls may now be a stalwart or a turnaround, each with its own sell test. Work the new category's checklist before any verdict.
 
+**A hold that rests only on the dividend not yet being cut says so plainly (Dec 19, 2026, Den on GIS: "looks like story is broken and continue to be broken?").** When the story is broken and still breaking — revenue falling, earnings falling, net income negative on an impairment — the verdict names it as broken, even when the book's sell trigger has not fired yet. The hold rests on one thing only, the dividend not yet cut, and the dividend itself is the thing at risk — the tells are a yield high partly because the price fell, and a payout taking most of forward earnings. The name joins the exit list the moment the dividend is cut. Never soften a broken story into a plain hold.
+
 ## Step 3 — The two-minute story
 
 In plain words (`references/03-story-and-two-minute-drill.md`): the category; what the company does; why earnings will grow and **which of the five ways** is doing it (cut costs, raise prices, new markets, sell more in old markets, revive/close/sell a loser — *One Up*, Ch. 13); what must stay true; what could go wrong; and the **2–3 numbers to re-check next quarter** with the values that would break the story. If you can't tell it, it is outside your edge — pass.
@@ -86,6 +88,7 @@ In plain words (`references/03-story-and-two-minute-drill.md`): the category; wh
 - [ ] `lynch_metrics.py` ran this session; output pasted; every number dated and sourced; MISSING items named.
 - [ ] One category, from the name's own numbers, with the reason; re-classified if the story changed.
 - [ ] PEG / fair price shown only where the guard allows; otherwise the N/A line and the category's own valuation.
+- [ ] Chart colours mean something and are labelled: on an earnings chart the bars are green only when the figure is up vs a year ago, red when down, and the chart states what the colours mean — a decorative default colour is never used. The series is net income in dollars, never EPS per share — the series rule lives in stocks-report. (Dec 19, 2026, Den on the NKE chart: "I asked to show earnings, not the EPS", "if the earnings dropped why you show it green?")
 - [ ] Two-minute story with the earnings driver and the 2–3 next-quarter check numbers.
 - [ ] Every Chapter 13 number covered (auto or "manual: <filing>"); perfect-stock and avoid lists scored.
 - [ ] Any sell: the category's story break with filed evidence, the turnaround case, the stronger replacement named — then `financial-advisor`'s gate. No price-only, chart-only, rating-only or options-level reason.

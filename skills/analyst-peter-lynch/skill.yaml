@@ -10,12 +10,15 @@ skill_improvement:
   - message:9be9429c-86f4-4d5f-ae73-809547a85022
   - message:assistant-msg-6972b7a6-78e8-42c1-b974-9b9ddaed5cd0
   - /home/hatch/workspace/custom-skills/analyst-peter-lynch/SKILL.md
+  - message:8670dc8e-e018-4951-883e-2a5908a74460
+  - message:dc6266b4-2c5a-406e-81d7-8990ca7c6ea2
+  - message:3e64c1df-7c48-495d-94e5-836c0713893e
   measurement:
     proxy_metric_id: user_corrections_in_portfolio_reviews
-    success_criterion: No user corrections in portfolio reviews citing unverified figures, analyst-rating verdict reasons, wrong-period figures, re-issued conditional alerts, or AVGO PEG violations.
+    success_criterion: No user corrections in portfolio reviews citing unverified figures, analyst-rating verdict reasons, wrong-period figures, re-issued conditional alerts, AVGO PEG violations, earnings-chart series or colour errors, or a broken story softened into a plain hold.
     window_days: 14
-  rationale: '2026-10-15 portfolio review: worker trimmed CAG on a Zacks cut and consensus Reduce, added AVGO as buy the fear, understated ORCL FCF at -5.4B, and cited unconfirmed macro figures. User correction: analyst ratings are not Lynch sell reasons; AVGO PEG 2.11 breaks the buy rule (HOLD, buy zone 290-300); ORCL full-year FCF is -23.7B; TSM margin condition failed so the alert was cancelled. Assistant claimed three skill fixes in chat, but the managed SKILL.md (rev 166d8ab7) has none of them.'
-  review_after: 2026-10-30T10:22:46.218907+00:00
-  reviewed_at: 2026-10-16T10:22:46.218907+00:00
-  run_id: sirun_9647cbb841ff4d1c81b4754fea002804
+  rationale: '2026-10-15 portfolio review: worker trimmed CAG on a Zacks cut and consensus Reduce, added AVGO as buy the fear, understated ORCL FCF at -5.4B, and cited unconfirmed macro figures. User correction: analyst ratings are not Lynch sell reasons; AVGO PEG 2.11 breaks the buy rule (HOLD, buy zone 290-300); ORCL full-year FCF is -23.7B; TSM margin condition failed so the alert was cancelled. Assistant claimed three skill fixes in chat, but the managed SKILL.md (rev 166d8ab7) has none of them. Dec 19, 2026 additions: the NKE earnings chart showed EPS per share instead of net income and green bars that meant nothing (user: "I asked to show earnings, not the EPS", "if the earnings dropped why you show it green?") — the series half was fixed the same day in stocks-report by the exec-retro (be52200), the colour half lands here as a checklist item; and the GIS log softened a broken story into a plain hold (user: "looks like story is broken and continue to be broken?") — the broken-story paragraph lands here after the re-classification paragraph. Dec 21, 2026 restoration by this run: the Dec 21 sync reset to dzianisv/skills latest dropped both Dec 19 additions from this SKILL.md (the assistant had told the user they were superseded by upstream rewrites, but upstream at a0f7c57 contains neither); both are restored here, re-anchored on the rewritten file.'
+  review_after: 2027-01-21T07:51:00.000000+00:00
+  reviewed_at: 2026-12-21T07:51:00.000000+00:00
+  run_id: sirun_1797925866546_skill_improvement
   status: active
