@@ -5,7 +5,7 @@ description: Analyze an individual STOCK the way Peter Lynch's books do (One Up 
 
 # Analyst — Peter Lynch (stocks only)
 
-> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output: every suggestion carries a book citation (title + author) or a backtest we ran, checked against `backtests/hypotheses.md` in dzianisv/NonFinancialAdviceAgents. Any **sell or trim** goes through its seven-item sell gate; this skill supplies items 1–5 (thesis, filed evidence, turnaround case, valuation, book rule), never the final sell on its own. The stock entry-point router is `analyst-stocks` (dzianisv/NonFinancialAdviceAgents, `.agents/skills/analyst-stocks/`).
+> Governing skill: [`financial-advisor`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output: every suggestion carries a book citation (title + author) or a backtest we ran, checked against `backtests/hypotheses.md` in dzianisv/NonFinancialAdviceAgents. Any **sell or trim** goes through its seven-item sell gate; this skill supplies items 1–5 (thesis, filed evidence, turnaround case, valuation, book rule), never the final sell on its own. The stock entry-point router is `analyst-stocks` (dzianisv/NonFinancialAdviceAgents, `.agents/skills/analyst-stocks/`).
 
 This is the single canonical Lynch skill (the former `investor-peter-lynch` lens and its `lynch_metrics.py` are merged here). It is a paraphrase of Lynch's public method from *One Up on Wall Street* (Lynch with John Rothchild, 1989; millennium ed. 2000) and *Beating the Street* (1993), with chapter pointers in `references/article-index.md`. It is a distillation: when a call hinges on a detail, check the book itself.
 
@@ -80,7 +80,7 @@ In plain words (`references/03-story-and-two-minute-drill.md`): the category; wh
 - **Verdict: Buy / Hold / Sell research — with the ONE number that would flip it** and the date of the next check (next earnings date from the script).
 - **Sell only on the category's story break** (table above; `references/06-buy-sell-and-portfolio.md`). Never sell because the price fell, and never sell a winner just because it rose — "pulling out the flowers and watering the weeds" (*One Up*, Ch. 17–18). Valuation far beyond what growth justifies (P/E ≫ growth for a stalwart or fast grower) is the one price-related reason, because the price now assumes a story that isn't true.
 - **Rotation, not cash** (*One Up*, Ch. 16): Lynch rotates between companies — a stalwart that has made its 30–50% into a cheaper stalwart, a completed turnaround into a fresh one. A sell of a broken story at a loss is complete only with a **named stronger candidate** to buy instead; selling at a loss just to sit in cash is not the Lynch move. Cash is the residual only when nothing passes the story + price test (Ch. 5).
-- **The loss itself is neither a reason to sell nor to hold.** Hand the verdict to `financial-advisor`'s seven-item sell gate; until it is complete the output is **RESEARCH NEEDED**, with no exit ticket, trim zone or limit price. Note: a mechanical "story-break → sell" rule tested FAIL on return in the ledger (H-045); the story test stays judgment, shown with its evidence.
+- **The loss itself is neither a reason to sell nor to hold.** Hand the verdict to `analyst-stocks`' seven-item sell gate; until it is complete the output is **RESEARCH NEEDED**, with no exit ticket, trim zone or limit price. Note: a mechanical "story-break → sell" rule tested FAIL on return in the ledger (H-045); the story test stays judgment, shown with its evidence.
 - **Market timing is out** (*One Up*, Ch. 5; *Beating the Street*, Ch. 2): no verdict rests on a market forecast.
 
 ## Pre-delivery checklist
@@ -91,7 +91,7 @@ In plain words (`references/03-story-and-two-minute-drill.md`): the category; wh
 - [ ] Chart colours mean something and are labelled: on an earnings chart the bars are green only when the figure is up vs a year ago, red when down, and the chart states what the colours mean — a decorative default colour is never used. The series is net income in dollars, never EPS per share — the series rule lives in stocks-report. (Dec 19, 2026, Den on the NKE chart: "I asked to show earnings, not the EPS", "if the earnings dropped why you show it green?")
 - [ ] Two-minute story with the earnings driver and the 2–3 next-quarter check numbers.
 - [ ] Every Chapter 13 number covered (auto or "manual: <filing>"); perfect-stock and avoid lists scored.
-- [ ] Any sell: the category's story break with filed evidence, the turnaround case, the stronger replacement named — then `financial-advisor`'s gate. No price-only, chart-only, rating-only or options-level reason.
+- [ ] Any sell: the category's story break with filed evidence, the turnaround case, the stronger replacement named — then `analyst-stocks`' sell gate. No price-only, chart-only, rating-only or options-level reason.
 - [ ] No personal data in shared outputs (cost basis, share counts, account names) unless the output is private to the owner.
 
 ## References

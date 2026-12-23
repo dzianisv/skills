@@ -5,7 +5,7 @@ description: Build and update a weekly watchlist of stocks bought by Trump, Pelo
 
 # Stocks Report
 
-> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+> Governing skill: [`financial-advisor`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
 
 Purpose: discover good buy opportunities, and warn when it makes sense to trim. That is the whole point. Tracking is not the goal, the buy / trim call is.
 

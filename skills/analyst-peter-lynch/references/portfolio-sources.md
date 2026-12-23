@@ -6,8 +6,8 @@ The holdings live wherever the operator keeps them (a spreadsheet, a brokerage e
 
 | Data | Why the Lynch pass needs it |
 |------|-----------------------------|
-| Ticker, quantity, cost basis | Size and tax character for the sell gate (financial-advisor item 7) — never a reason to sell by itself |
-| Original thesis / category at purchase, if recorded | financial-advisor sell gate item 1; if never written down, say so and rebuild it from the filings at purchase |
+| Ticker, quantity, cost basis | Size and tax character for the sell gate (analyst-stocks item 7) — never a reason to sell by itself |
+| Original thesis / category at purchase, if recorded | analyst-stocks sell gate item 1; if never written down, say so and rebuild it from the filings at purchase |
 | Account type (taxable vs tax-advantaged) | Loss harvesting and wash-sale constraints only |
 
 ## Rules

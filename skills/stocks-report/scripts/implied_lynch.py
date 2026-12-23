@@ -176,7 +176,7 @@ def main():
         print("  fair PEG 1.0 = " + NA_TEXT)
         print("    reason: " + guard)
         print("  no implied-EPS / give-up math: a sale here is judged on the "
-              "turnaround/cyclical checklist and the financial-advisor sell "
+              "turnaround/cyclical checklist and the analyst-stocks sell "
               "gate, not on PEG")
         if args.shares is not None and args.cost_basis is not None:
             pnl = (args.price - args.cost_basis) * args.shares
