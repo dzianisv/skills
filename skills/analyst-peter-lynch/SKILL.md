@@ -69,6 +69,12 @@ In plain words (`references/03-story-and-two-minute-drill.md`): the category; wh
 | Buybacks — share count trend | `share_count_change_pct` | Auto |
 | Institutional ownership and analyst coverage (Ch. 8) — less is better for a buyer | `institutional_ownership_pct`, `analyst_coverage_count` | Auto (thresholds are script heuristics) |
 
+**Never read inventory, cash, or dividends in isolation — always pair them:**
+- **Inventory % change vs sales % change:** inventory down 3% while sales drop 11% is a *widening* inventory/sales ratio, not "clean inventory". Report both rates and the ratio's trend.
+- **FCF minus total dividends:** not the cash pile alone — say whether the dividend is funded by current free cash flow or by drawing down cash/adding debt (and whether buybacks stopped).
+- **Net cash after debt:** cash + short-term investments minus total debt, plus its trend vs prior quarters — never gross cash alone.
+- **Forward P/E on guided/consensus EPS,** with the estimate-revision trend: a stock that fell hard after earnings cuts can still be expensive.
+
 **PEG validity guard.** PEG and the PEG fair price (forward EPS × growth) are computed **only** for slow growers, stalwarts and fast growers with a normal, growing EPS base. For cyclical industries, negative or depressed EPS (latest FY below 75% of its multi-year peak), multi-year EPS CAGR ≤ 0, or forward EPS below the EPS of ~3 fiscal years ago, the scripts print `N/A — depressed/declining EPS (turnaround/cyclical; PEG fair-value invalid)` with the reason — never a number. Asset plays never use PEG. A plausible-looking "fair price" of a few dollars on a battered brand is exactly the error this guard exists to stop.
 
 **Perfect-stock traits** (*One Up*, Ch. 8; `references/01-worldview.md`): dull or ridiculous name; dull, disagreeable or depressing business; spin-off; institutions don't own it and analysts don't follow it; rumours of toxic waste or mafia; a niche; people keep buying the product (drugs, soft drinks, razor blades); a user of technology rather than a maker; insiders buying; buybacks. More hits = more interesting, not automatically a buy.
