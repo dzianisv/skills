@@ -150,6 +150,8 @@ Every dip look classifies the fall on the AI chain graph (`analyst-hedgefund` sk
 
 ## Buy-plan tranches (Dec 16, 2026, Den approved)
 
+> **PARKED Dec 22, 2026 — skip this section, do not fail the run.** The goal dir `~/workspace/goals/daily-portfolio-review-peter-lynch-style/` (buy-plans.yaml + hidden_files/check_buy_plans.py) does not exist on this VM and is in no repo, git history, or backup on this machine — verified Dec 22 (searched ~/workspace, ~/memory, all repo checkouts, dzianisv/skills history). Until Den re-supplies the plans, no tranche ticket can fire and the run must not report the missing dir as a failure; note "buy-plan checks parked" in one line of the run log. Restore only from a copy Den provides; never reconstruct amounts/shares from memory.
+
 Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch-style/buy-plans.yaml` (private goal file — amounts/shares never enter this public skill). Every run, after the dip table, run `hidden_files/check_buy_plans.py` in that goal dir (live closes, HYG/LQD 21d credit regime, dip vs trailing 252d closing high):
 
 - **Trigger fires** (price/date/credit conditions in yaml met, tranche `pending`): send exact ticket to the stocks chat — `BUY ~<shares> <TICKER> ~$<usd> (tranche i/n) — confirm after placing` — and mark tranche `fired` with date + ticket in the yaml. Shares = floor(tranche $ / close).
@@ -162,6 +164,8 @@ Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch
 - **Fired but unconfirmed tranche that rallied (Dec 17, 2026, missed-entry H-091):** re-send the ticket at the current price. Never say "don't chase" or "re-price on the next dip alert" — that advice tested FAIL (OOS widening +5% rally n=29: buy now 1.490 mean 252d, retest 1.256 with 45% fill rate, next alert 1.282). The only tested compromise is a 63-day limit at the setup price, forced at expiry, labelled regret insurance.
 
 ## Deployment watches (Dec 17, 2026)
+
+> **PARKED Dec 22, 2026 — skip this section, do not fail the run.** Same missing goal dir as buy-plan tranches above (check_deployment_watches.py + deployment-watches-state.json not on this machine, not in any repo or backup). Until Den re-supplies them, the VOO Weinstein deployment flip and the META rolling -20% trigger are blind; note "deployment watches parked" in one line of the run log. Restore only from a copy Den provides; never rebuild the state file from memory (a wrong re-arm state would fire a false flip).
 
 Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (state in `deployment-watches-state.json`, fires once per flip, silent otherwise):
 
