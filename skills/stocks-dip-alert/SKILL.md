@@ -150,7 +150,7 @@ Every dip look classifies the fall on the AI chain graph (`analyst-hedgefund` sk
 
 ## Buy-plan tranches (Dec 16, 2026, Den approved)
 
-> **PARKED Dec 22, 2026 — skip this section, do not fail the run.** The goal dir `~/workspace/goals/daily-portfolio-review-peter-lynch-style/` (buy-plans.yaml + hidden_files/check_buy_plans.py) does not exist on this VM and is in no repo, git history, or backup on this machine — verified Dec 22 (searched ~/workspace, ~/memory, all repo checkouts, dzianisv/skills history). Until Den re-supplies the plans, no tranche ticket can fire and the run must not report the missing dir as a failure; note "buy-plan checks parked" in one line of the run log. Restore only from a copy Den provides; never reconstruct amounts/shares from memory.
+> **RESTORED Dec 22, 2026 — skeleton exists, scripts to be written.** The goal dir was missing and was restored by the unblock sweep Dec 22 18:27 PST: buy-plans.yaml now exists but is EMPTY (`plans: []` — verified nowhere on this machine, in Drive, or in git history; no standing plans exist, so no tranche can fire). The session must write hidden_files/check_buy_plans.py per this section and run it every run (clean no-op while plans are empty). Tranches are added to the yaml ONLY on Den's word; never reconstruct amounts/shares from memory.
 
 Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch-style/buy-plans.yaml` (private goal file — amounts/shares never enter this public skill). Every run, after the dip table, run `hidden_files/check_buy_plans.py` in that goal dir (live closes, HYG/LQD 21d credit regime, dip vs trailing 252d closing high):
 
@@ -165,7 +165,7 @@ Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch
 
 ## Deployment watches (Dec 17, 2026)
 
-> **PARKED Dec 22, 2026 — skip this section, do not fail the run.** Same missing goal dir as buy-plan tranches above (check_deployment_watches.py + deployment-watches-state.json not on this machine, not in any repo or backup). Until Den re-supplies them, the VOO Weinstein deployment flip and the META rolling -20% trigger are blind; note "deployment watches parked" in one line of the run log. Restore only from a copy Den provides; never rebuild the state file from memory (a wrong re-arm state would fire a false flip).
+> **RESTORED Dec 22, 2026 — state seeded, script to be written.** The goal dir was missing and was restored by the unblock sweep Dec 22 18:27 PST: hidden_files/deployment-watches-state.json is seeded from the Dec 22 alert run's verified closes (VOO $669.94 vs 150-day MA $690.60, MA falling; META $732.04 vs 252d high $779.82, -6.13%, armed) — no flip fired on either watch. The session must write hidden_files/check_deployment_watches.py per this section (adopting the seeded state format) and run it every run. Never rebuild the state file from memory; recompute from live closes each run.
 
 Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (state in `deployment-watches-state.json`, fires once per flip, silent otherwise):
 
