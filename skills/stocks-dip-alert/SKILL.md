@@ -11,7 +11,7 @@ Daily check, after the US close, for a correction in the watchlist. Notify only 
 
 ## Watchlist
 
-VOO, QQQ, GOOG, PLTR, AVGO, NVDA, META, MSFT, AMZN, COIN, ASML, BRK.B, TSLA, MRVL, URNM, CRCL, NEM, XLE, RSP, AMD, 20 tickers (Nov 18, 2026, critic: AMD was a core report name with a $445 entry, but the dip alert never checked its levels, it was not in the list).
+VOO, QQQ, GOOG, PLTR, AVGO, NVDA, META, MSFT, AMZN, COIN, ASML, BRK.B, TSLA, MRVL, URNM, CRCL, NEM, XLE, RSP, AMD, TSM, 21 tickers (Nov 18, 2026, critic: AMD was a core report name with a $445 entry, but the dip alert never checked its levels, it was not in the list).
 
 ## Use the current price
 
@@ -172,3 +172,18 @@ Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (
 - **VOO Weinstein deployment:** close above the 150-day MA and the MA rising vs 21 trading days ago (underwater-deployment `5988348f`; Weinstein, *Secrets for Profiting in Bull and Bear Markets*). Alert only on the flip to deploy. Lump index cash is the owner's decision; the alert places no order.
 - **META rolling -20%:** first close at/below -20% vs the trailing 252d closing high, re-arming above -15%. This replaces any fixed analyst entry price — entry-cells `3a8ace7` (H-093 FAIL): the fixed limit filled 35% of OOS cohorts, the rolling trigger 67%, and waiting for the trigger beat the limit by +5.4pp mean 252d. Never print a fixed META entry level again.
 - **No sell ladders:** sell-rules `24cbcc33` FAIL — a distant trim ladder/cluster caps recoveries and leaves the tail identical to holding. Don't carry NVDA or any trim-into-strength ladder from old reports; a decided exit is sold now, a risk reduction is sized now.
+
+## Critic rules (Dec 17, 2026)
+
+- **Never derive the growth column from a published PEG.** Growth = FPE ÷ PEG is circular arithmetic, not a forecast: Dec 16 printed MRVL growth "~1.0 implied" and AMD "~2.1 implied" by dividing Yahoo forward P/E by Yahoo's published PEG, whose basis the run never named, while the same vendor file showed trailing earnings growth of −65.9% / +93.8%. The table's PEG is the calculated forward PEG (forward P/E ÷ forecast forward EPS growth, both sourced and dated). A published PEG of unnamed basis is a labelled cross-check only; with no sourced forecast growth, growth and PEG print n/d with the reason, and no verdict rests on the published figure. Verdict bands are then applied consistently: Dec 16 called TSLA DON'T ADD on published PEG 35.74 while AMD (11.54) and MRVL (16.97) printed WAIT on the same basis — one basis, one band rule, or n/d for all three.
+- **Days wiped out at the data boundary is a floor, not a first-reach date.** When the first close at/above today's price sits at the start of the pulled candle window, print "at least Nd (price already reached by <window start>, the start of pulled data)" — never an exact first-reached date. Dec 16 printed COIN and URNM as exactly 1826d first reached Dec 16, 2021, which was the 5-year pull boundary, not a verified first reach.
+- **Plain-English gate applies to the dip alert too.** Before delivery, search for "chain break", "gate", "topping", "tape", "leg", "chase" and the rest of the stocks-report list; replace with plain words and numbers or define at first use. Dec 16 used "CoreWeave parent-credit chain break" and "market gate blocked" with no definition in the alert.
+- **Sheet re-read is not optional on a same-day run.** Dec 16 stated "sheet not re-read this run" while printing verdicts for held names. The sizing base and holdings are re-read every run (existing rule); if the sheet read fails, the alert says so as a gap with the last-read date and prints no share counts.
+
+## Critic rules (Dec 23, 2026)
+
+- **Same-day agreement with the daily report** (see stocks-report Dec 23): verdict, entry and tranche state per ticker match across dip alert and report, or the difference is named with its reason before delivery. Dec 17 QQQ/AVGO/PLTR/META/ASML/TSM disagreed with no reason named.
+- **Days wiped near the boundary is also a floor.** If the first close at/above today's price falls within 30 days after the start of the pulled candle window, print "at least Nd" — the true first reach may sit before the window. Dec 17 printed URNM 1822d exact (first reach 4 days after window start) and TSLA 1809d exact (17 days after), while COIN at the boundary was correctly a floor.
+- **Trend label must not contradict its printed number.** Dec 17 printed AMZN "Downtrend (+0.7% vs 50-day)" and BRK.B "Downtrend (+0.3%)" with no basis named. If trend comes from the 50-day average slope or momentum, print that basis next to the label; a label a reader cannot check from the printed numbers fails.
+- **DON'T ADD in the dip alert needs the same trigger as the report:** calculated PEG above 2, or an earnings break with its date. A high forward P/E with growth not pulled is a valuation note under WAIT/HOLD, not a DON'T ADD trigger. Dec 17 TSLA printed DON'T ADD on forward P/E alone with calculated PEG n/d.
+- **Never state a file or folder exists without checking it this run.** The Dec 22 note in this skill said the buy-plan goal folder was restored with an empty buy-plans.yaml; on Dec 23 that folder does not exist on this machine, so the buy-plan and deployment-watch checks cannot run. Every run checks the path first; missing path = gap named in the run file, no tranche fires, no plan invented. A plan is recreated only from a plan the user approved, never from memory of one.
