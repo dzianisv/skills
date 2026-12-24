@@ -99,6 +99,7 @@ In plain words (`references/03-story-and-two-minute-drill.md`): the category; wh
 - [ ] Two-minute story with the earnings driver and the 2–3 next-quarter check numbers.
 - [ ] Every Chapter 13 number covered (auto or "manual: <filing>"); perfect-stock and avoid lists scored.
 - [ ] Any sell: the category's story break with filed evidence, the turnaround case, the stronger replacement named — then `analyst-stocks`' sell gate. No price-only, chart-only, rating-only or options-level reason.
+- [ ] Critic pass on every sell / buy / hold verdict before delivery: strongest keep / bull case on live filings, turnaround vs broken story for this category, and whether the verdict survives. When the verdict lands in an action table, its `Reason` is 2–3 plain-English sentences: what changed in the business, what Lynch would check or do for the category, and the strongest counter case and why it did or did not save the position — not stat fragments.
 - [ ] No personal data in shared outputs (cost basis, share counts, account names) unless the output is private to the owner.
 
 ## References
