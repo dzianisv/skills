@@ -5,6 +5,13 @@ description: how to build, test and ship an Android app end to end as an AI agen
 
 Learned building Convert264 (dzianisv/h264-converter, v0.1.0–v0.1.8, Nov 2026). Reference implementation for the CI and test setup below lives there.
 
+## 0. Wireframes FIRST — before any code
+
+- Draw the end-state wireframes before writing code or opening AI Studio: every screen, plus the key states (empty, permission denied, processing, failed, duplicate). A flow map shows how screens connect.
+- Check the wireframes against the product requirements line by line: every PRD bullet maps to a visible element on a screen. A requirement with no screen is a design gap — fix the wireframe, not the user's expectations. (DocsApp, 2026-12-23: the PRD said "automatically list all docs on the phone" + "docs grid", no wireframes existed, and v0.1.4 shipped import-first with a silently empty grid. Den caught it on his phone; a wireframe pass would have caught it before code.)
+- The owner approves the rendered wireframes before the build starts. The build then follows them: a shipped screen that differs from the approved wireframe is a defect, or goes back for re-approval.
+- Deliverable: rendered PNG on white + the editable source (HTML/SVG) beside it in the project workspace, and the PNG on the product spec page (Notion) next to the PRD — one canonical reference. Owner corrections update source, PNG and spec page in the same pass.
+
 ## 1. Build FIRST in Google AI Studio
 
 Free, prompt-based, generates Kotlin + Jetpack Compose native Android apps, embedded Android Emulator in the browser, no local setup: https://aistudio.google.com/welcome — start at https://ai.dev/apps?features=build_android_app.
