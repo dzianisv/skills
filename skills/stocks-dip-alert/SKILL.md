@@ -150,7 +150,7 @@ Every dip look classifies the fall on the AI chain graph (`analyst-hedgefund` sk
 
 ## Buy-plan tranches (Dec 16, 2026, Den approved)
 
-> **RESTORED Dec 22, 2026 — skeleton exists, scripts to be written.** The goal dir was missing and was restored by the unblock sweep Dec 22 18:27 PST: buy-plans.yaml now exists but is EMPTY (`plans: []` — verified nowhere on this machine, in Drive, or in git history; no standing plans exist, so no tranche can fire). The session must write hidden_files/check_buy_plans.py per this section and run it every run (clean no-op while plans are empty). Tranches are added to the yaml ONLY on Den's word; never reconstruct amounts/shares from memory.
+> **MISSING, checked Dec 23 and Dec 24, 2026.** The Dec 22 note claiming this goal dir was restored with an empty buy-plans.yaml is false on this machine: the folder does not exist, so no buy-plan tranche can fire and no check script can run. Every run checks the path first and names the gap; a plan is recreated only from a plan Den approved, never from memory. Tranches are added to the yaml ONLY on Den's word.
 
 Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch-style/buy-plans.yaml` (private goal file — amounts/shares never enter this public skill). Every run, after the dip table, run `hidden_files/check_buy_plans.py` in that goal dir (live closes, HYG/LQD 21d credit regime, dip vs trailing 252d closing high):
 
@@ -165,7 +165,7 @@ Standing buy plans live in `~/workspace/goals/daily-portfolio-review-peter-lynch
 
 ## Deployment watches (Dec 17, 2026)
 
-> **RESTORED Dec 22, 2026 — state seeded, script to be written.** The goal dir was missing and was restored by the unblock sweep Dec 22 18:27 PST: hidden_files/deployment-watches-state.json is seeded from the Dec 22 alert run's verified closes (VOO $669.94 vs 150-day MA $690.60, MA falling; META $732.04 vs 252d high $779.82, -6.13%, armed) — no flip fired on either watch. The session must write hidden_files/check_deployment_watches.py per this section (adopting the seeded state format) and run it every run. Never rebuild the state file from memory; recompute from live closes each run.
+> **MISSING, checked Dec 23 and Dec 24, 2026.** The Dec 22 note claiming seeded deployment-watch state is false on this machine: the goal folder and its state file do not exist. Until Den approves recreating it, compute both watches directly each run from live closes (as Dec 23 did), name the missing file as a gap, and never rebuild state from memory.
 
 Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (state in `deployment-watches-state.json`, fires once per flip, silent otherwise):
 
@@ -187,3 +187,9 @@ Every run also runs `hidden_files/check_deployment_watches.py` in the goal dir (
 - **Trend label must not contradict its printed number.** Dec 17 printed AMZN "Downtrend (+0.7% vs 50-day)" and BRK.B "Downtrend (+0.3%)" with no basis named. If trend comes from the 50-day average slope or momentum, print that basis next to the label; a label a reader cannot check from the printed numbers fails.
 - **DON'T ADD in the dip alert needs the same trigger as the report:** calculated PEG above 2, or an earnings break with its date. A high forward P/E with growth not pulled is a valuation note under WAIT/HOLD, not a DON'T ADD trigger. Dec 17 TSLA printed DON'T ADD on forward P/E alone with calculated PEG n/d.
 - **Never state a file or folder exists without checking it this run.** The Dec 22 note in this skill said the buy-plan goal folder was restored with an empty buy-plans.yaml; on Dec 23 that folder does not exist on this machine, so the buy-plan and deployment-watch checks cannot run. Every run checks the path first; missing path = gap named in the run file, no tranche fires, no plan invented. A plan is recreated only from a plan the user approved, never from memory of one.
+
+## Critic rules (Dec 24, 2026)
+
+- **DON'T ADD with calculated PEG n/d is capped at WAIT/HOLD — delivery gate, not advice.** Dec 23, hours after the Dec 23 critic rule landed, TSLA again printed DON'T ADD on forward P/E 181.35x alone with growth and PEG n/d. Before delivery, list every DON'T ADD row with its trigger figure (calculated PEG above 2, or earnings break with date); a row with neither is rewritten to WAIT/HOLD with the valuation note kept.
+- **A stale tally used in parallel is corrected by the later run, same day.** Dec 23 dip alert tested the insider warning on the Dec 17 tally (NVDA 14 sales, $1,163.10M) and promised a correction if the fresh tally changed a fact; the report's Dec 23 tally did (13 sales, $977.10M — June sales aged out of the 6-month window) and no correction was appended. The run that finishes second owns appending the correction to the first run's file before it delivers; "tally pending" is never the final state of a delivered day.
+- **Same-day FPE/PEG inputs reconcile or the difference is named with provider and date.** Dec 23 VOO forward P/E printed 17.19x in the report (FactSet Dec 18, rescaled) and about 18.69x in the dip alert (older rescale), PEG 1.05 vs 1.16, with no reconciliation; GOOG/META/ASML growth inputs also differed silently. One provider/date basis wins per ticker per day; the other run appends the correction, or both print the basis beside the figure so the reader can see they are different inputs, not different facts.
