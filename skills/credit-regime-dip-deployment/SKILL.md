@@ -5,7 +5,7 @@ description: Credit-regime dip deployment — how to buy a stock or index dip (l
 
 # Credit-Regime Dip Deployment
 
-> Governing skill: [`financial-advisor`](https://github.com/dzianisv/NonFinancialAdviceAgents/tree/main/.agents/skills/financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
+> Governing skill: [`financial-advisor`](../financial-advisor/SKILL.md) is the entry point for any investing advice. Its proof gate governs this skill's output — every suggestion carries a book citation (title + author) or a backtest we ran (suite + head + OOS + n), checked against `backtests/hypotheses.md`; FAIL rows are banned advice, UNTESTED is watch-only.
 
 Correct name for the strategy (Dec 16, 2026): **credit-regime dip deployment**.
 One sentence: when a strong name falls 20–25% from its high, the credit
@@ -71,6 +71,15 @@ Ratio falling = widening. Direction only; its % is not pp. Label
 Full display/color rules: `stocks-report` skill, "Credit spread — how
 wide, in %". Widening is economy-red and entry-green — two meanings;
 never color the regime word green alone.
+
+**Reporting rule — no bare buy/deploy print.** Every printed deployment
+verdict, tranche ticket, plan summary or dip-credit line carries on the
+same print: (1) the credit-regime line above (HY OAS level, 21-trading-day
+change, WIDENING/NARROWING) — the one-pager header-dedupe does not exempt
+a standalone ticket or alert; and (2) for lump/index-cash deployment, the
+Weinstein state — index vs its 30-week MA and whether that MA is rising
+(the T-bills-until-above-a-rising-MA route, Scope boundary). A print
+missing either context is a reporting defect, not a deployment signal.
 
 ## Deployment tables
 
