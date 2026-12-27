@@ -81,3 +81,20 @@ Every app repo's publish workflow needs this GitHub secret. The value is a JSON 
 4. **Set the GitHub secret** via API: GET `/repos/<repo>/actions/secrets/public-key`, encrypt the JSON with a libsodium sealed box (PyNaCl `SealedBox`), PUT `/repos/<repo>/actions/secrets/PLAY_STORE_SERVICE_ACCOUNT_JSON` with the returned `key_id`. Verify by listing the repo's secrets (names only). A venv with pynacl lives at `~/workspace/.venv-ghsecret`.
 5. **Delete the downloaded JSON** from disk once both stores verify.
 6. **Prove the pipeline**: dispatch the publish workflow for the current tag; verify internal track = the new versionCode, status completed; production = same versionCode as a draft. An app that has never had a production release can only receive `status=draft` via the API — Den submits that first draft for review once in Play Console; after approval, set `PROD_STATUS: completed` in the workflow and every later tag rolls out to production at 100% automatically.
+
+## 10. Pre-ship defect checklist — classes that keep recurring
+
+Walk every screen and state against this list before any release is announced. These are defect *classes*, not one app's bugs; each has shipped at least once.
+
+1. **Verify the artifact, not the build log.** Download the shipped binary and read its signer identity and version from the artifact itself. An unsigned or wrongly signed build is not a release, whatever CI said.
+2. **Every control does something visible — in every mode it offers.** A slider/switch/toggle that changes state but not the screen is a defect. Audit each control in each of its modes, not just the default one.
+3. **Every number carries its unit, in the selected unit system.** Headline values, rows, strips, graph axes. Audit conversions at the system boundary: a value already delivered in the target system must not be converted a second time, and every derived quantity (ratios, depths, totals) is re-derived per system, not scaled by a factor borrowed from the other system.
+4. **The provider's semantics beat a home-grown heuristic.** When a provider classifies its own data (types, categories, splits), ship that classification. An override heuristic needs ground-truth proof against the provider's raw response, field by field — and when the user disputes a displayed value, fetch the raw response and compare before defending the app.
+5. **Local time is the only time.** Timestamps are grouped, bucketed and labeled in the subject location's local timezone (the provider's offset), never the server's or UTC's. Weekday and date labels are computed from the actual dates — a hardcoded label list is wrong on six days out of seven.
+6. **A chart plots what its label says.** Data series, axis unit and title are the same quantity. A placeholder series behind a real label is a shipped lie, not a simplification.
+7. **No dead rows.** A field the provider does not supply gets no permanent placeholder row ("--" forever). Drop the row or use a provider that has the field.
+8. **Respect system insets on every screen.** Status and navigation bar zones stay clear of app content; verify from a real device screenshot, top and bottom edges, not from the layout code.
+9. **Every remote load has an error state with retry.** A silent blank screen on failure is a defect. So is an empty result that looks like a loading state.
+10. **Review every screen, not the hero screen.** Defects cluster on the screens nobody opened during the build. The pre-release pass opens each screen, each toggle state, each unit system, at least once.
+11. **Pipeline order: the primary artifact lands first.** Optional downstream steps (store publishing, notifications, mirrors) run after the release exists and are structured so their failure cannot block or erase it.
+12. **Name one-time manual gates before building automation.** Steps an API cannot perform (creating the store record, the first review submission, an identity check) are listed as owner gates at project start — never discovered after the automation is built and waiting on them.
