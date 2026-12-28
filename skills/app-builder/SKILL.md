@@ -82,7 +82,15 @@ Every app repo's publish workflow needs this GitHub secret. The value is a JSON 
 5. **Delete the downloaded JSON** from disk once both stores verify.
 6. **Prove the pipeline**: dispatch the publish workflow for the current tag; verify internal track = the new versionCode, status completed; production = same versionCode as a draft. An app that has never had a production release can only receive `status=draft` via the API — Den submits that first draft for review once in Play Console; after approval, set `PROD_STATUS: completed` in the workflow and every later tag rolls out to production at 100% automatically.
 
-## 10. Pre-ship defect checklist — classes that keep recurring
+## 11. Store cards — screenshots, feature graphic, gallery sets
+
+- **Authorities, not copies:** gallery order comes from `product-hunt-launch` §4 (hero → core action → proof → differentiation → CTA); design rules come from `growth-design` (one-glance rule, headline length, accent word, real captures only, one consistent visual system). Load both before building cards — this section only adds the production, gate and ship mechanics.
+- **Production route:** the `app-store-screenshots` Next.js editor (named by `growth-design`) is the preferred tool when a live browser session is available. Fallback, proven end to end without a browser session: compose the cards from real app captures with the app repo's own pipeline.
+- **Critique gate is mandatory before ship:** render a contact sheet of the full set and inspect it at full size AND at 300 px wide. The gate catches real defects — the same capture repeated across slots, clipped UI text, a headline that doesn't match its visual, a CTA photo clipped by a footer strip. Fix and re-check; a card set that skipped the gate is not done.
+- **Ship path (Play):** commit the card bundle to the repo → run the repo's update-screenshots workflow → verify with the verify-listing readback that the live sha order matches the bundle. Only then is the set live. App Store set: same story order at Apple size; until an iOS listing exists it is an assets-only deliverable in the repo.
+- **Accepted-limit honesty:** when a slot's ideal capture does not exist, use the best real capture that does and record the limit in the PR/report. Never fabricate UI, mock a screen, or generate a fake capture to fill a slot.
+
+## 12. Pre-ship defect checklist — classes that keep recurring
 
 Walk every screen and state against this list before any release is announced. These are defect *classes*, not one app's bugs; each has shipped at least once.
 
