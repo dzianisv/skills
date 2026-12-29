@@ -11,6 +11,28 @@ Purpose: discover good buy opportunities, and warn when it makes sense to trim. 
 
 Build a watchlist from the union of what four smart-money sources buy. Analyse each name Lynch-style. Show one pile diagram per investor. Run weekly, Monday mornings.
 
+## Judgment first: how to use this file (Dec 29, 2026)
+
+This file is a source of data, scripts and questions, not a rulebook to obey line by line. Lynch's method and the company's own filings decide a stock verdict. When a rule here gives a senseless answer, conflicts with another rule, or has no book or test behind it, say so in one sentence and set it aside. Never invent facts, and never hide a missing number: those two are not optional.
+
+**Before the words "story broken" or "sell" appear, answer these in writing. If any answer is missing, the call is "not proven", not "sell".**
+
+1. **Whose story?** Ask or look up why the owner holds it. If no reason is on record, say so. Do not write a thesis for them and then declare it broken.
+2. **Which category?** One of the six, from the company's own numbers.
+3. **Did that category's own sell event happen?** Quote the filing and its date.
+   - Slow grower: dividend cut, or not covered by earnings and cash.
+   - Stalwart: growth engine gone with nothing replacing it, or P/E far above its own history.
+   - Fast grower: expansion has run out, or earnings have failed to follow sales.
+   - Cyclical: signs of the peak (inventories building, new capacity, record profit). Weak results in a downturn are not a break.
+   - Turnaround: it may not survive, debt is rising again, or a named plan has failed. Slow is not failed.
+   - Asset play: the assets are impaired or being wasted. Compare value per share with the price before anything else.
+4. **What is the strongest reason to keep it?** Use filed numbers. If it is stronger than the sell case, the answer is keep.
+5. **Is this really a different complaint?** These are not a broken story: the price fell, the chart is weak, estimates were cut, it looks expensive, recovery is slow. "Expensive" and "unproven" are separate labels, and usually mean do not add.
+
+Use three labels: **broken**, **not broken but strained or expensive**, **not proven**. A failed script is a gap to fix or to fill from the filing before the verdict, never a footnote after it. A tax sale is a tax decision and says nothing about the story.
+
+The backtest rule further down covers price levels, timing triggers and claims about returns. It does not block a judgment about the business, which must be labelled as judgment.
+
 ## Privacy: this skill lives in a PUBLIC repo
 
 Never put the user's net worth, portfolio total, holding $ amounts, holding %, share counts, or cost basis in this file. No user-specific numbers at all, not even as examples. The user's own numbers live only in private memory and in the private report, never in this repo. Sizing is always expressed as % of the user's portfolio, with the $ / share math done at run time from the user's private data, never written into the skill.
@@ -366,7 +388,7 @@ Run this checklist before any report, card, or chat answer carrying numbers from
 
 ## Main rule — no statement without proof (Dec 12, 2026, Den)
 
-No bullshit statements and conclusions without proofs. Every statement carries its source and date. Every conclusion and every piece of advice carries a backtest with historical data AND a reference to the book or strategy it comes from. A verdict, level, allocation, pick, or plan with no backtest and no book reference is not delivered — it is watch-only. A number checked with the wrong method is not a verification: stages come from the canonical script, never from a re-derived shortcut. This rule outranks every other rule in this skill.
+No bullshit statements and conclusions without proofs. Every statement carries its source and date. Every conclusion and every piece of advice carries a backtest with historical data AND a reference to the book or strategy it comes from. A verdict, level, allocation, pick, or plan with no backtest and no book reference is not delivered — it is watch-only. A number checked with the wrong method is not a verification: stages come from the canonical script, never from a re-derived shortcut. "Judgment first" at the top says how to apply it.
 
 ## Triple validation (Dec 12, 2026, Den)
 
@@ -375,6 +397,8 @@ No report is delivered until three passes are recorded in the report file. Pass 
 Record: all three passes are written into the report file by name (Pass 1, Pass 2, Pass 3) with the corrections each one applied. A pass claimed in the run note but absent from the file is not done. Pass 3 also checks attribution and carried flags: (a) every "standing order / Den's decision" claim is verified against Den's Dec 12 correction — Den set NO levels; analyst levels in old reports are Muse's advice, never Den's decisions — the NVDA sell ladder and any fixed META entry are DELETED (sell-rules 24cbcc33 FAIL, entry-cells 3a8ace7 FAIL; META uses the rolling -20% trigger), never carried forward; a "standing order" with unconfirmed placement is stated as UNCONFIRMED. (b) Cyclical flags come from the cyclical-watch state file (QoQ filed figures), never re-derived from yfinance YoY — a fired break signal is carried as fired; a run never resets the count. (c) A fill price is stated only with a fill confirmation; otherwise the reference close is given with "fill unconfirmed".
 
 ## No decision without a backtest (Dec 12, 2026, Den)
+
+Scope (Dec 29, 2026): price levels, timing triggers and return claims only. See "Judgment first" at the top for verdicts about the business.
 
 No BUY / TRIM / SELL verdict may rest on an unbacktested level or rule. A level, a trigger, or a combination (straddle low, put wall, dip level, the two-leg STRONG BUY filter) with no backtest and no historical data behind it is watch-only — it may be printed as a reference price, never as the basis of a decision. The Dec 18 straddle-low entry has no backtest; the only backtest on record is the dip-duration backtest (Dec 11, 2026), which found most dips are whipsaws (median 3–8 days). Until a level is backtested, every verdict that would use it is WAIT / HOLD with the missing backtest named.
 
