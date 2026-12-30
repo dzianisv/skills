@@ -139,6 +139,45 @@ Walk every screen and state against this list before any release is announced. T
 - Either way the app keeps a working offline/no-key path, and a user-supplied own key in Settings (when offered) bypasses the proxy and talks to the provider directly.
 - The key value never transits chat, logs, memory, or the repo: it moves browser → provider console / proxy secret store only.
 
+## 15. Telegram Mini App — a simple webapp inside Telegram, hosted on HTTPS
+
+Use this when the product is a simple webapp (dashboard, form, feed, game, tracker) that should also live inside Telegram. A Mini App is NOT a separate app: it is the same web page, opened by Telegram in its webview. Build one webapp, one backend; Telegram adds the launch surface and the signed user identity. Sources (read 2026-12-29): Telegram Mini Apps docs `core.telegram.org/bots/webapps`, Bot API `core.telegram.org/bots/api`, Webhooks `core.telegram.org/bots/webhooks`.
+
+**Shape — 3 parts, no more for a simple app:**
+1. **Bot** — created in @BotFather (`/newbot`, username 5–32 chars, Latin/numbers/underscore, must end in `bot`, cannot be changed). BotFather creation is the ONE owner gate: only the owner can create the bot and receive the token. Name it at project start (§12.12), never discover it at ship time. Token = password: server env / Secrets Manager only, never in page code, repo, chat, or logs.
+2. **Web page** — any stack that serves HTTPS (plain HTML/JS, Vite/React, Next.js). Load `https://telegram.org/js/telegram-web-app.js` in `<head>` BEFORE any other script; call `Telegram.WebApp.ready()` after render, `expand()` if full height is wanted. Use `themeParams` for colors so the page follows the user's Telegram theme; the same page must also work in a normal browser (no Telegram object = anonymous/demo mode, never a crash).
+3. **Backend** — validates identity, stores data, talks to the Bot API. Same host as the page for a simple app (one deploy).
+
+**Identity — the rule that decides correctness:**
+- Client sends the RAW `Telegram.WebApp.initData` string to the backend on every authenticated call (header, e.g. `Authorization: tma <initData>`, never in a URL — URLs land in logs).
+- NEVER trust `initDataUnsafe` — it is parsed but unsigned; anyone can forge any user id from a browser. Display-only.
+- Server validation (per docs, "Validating data received via the Mini App"): parse the query string, drop `hash`, sort remaining fields alphabetically, join as `key=<value>` lines with `\n` = data-check-string; `secret_key = HMAC-SHA256(bot_token, key="WebAppData")`; accept only if `hex(HMAC-SHA256(data-check-string, secret_key)) == hash`. Also check `auth_date` freshness (reject >24h; 1h for sensitive actions) against replay. `signature` stays IN the data-check-string. Third-party validation without the token uses the Ed25519 `signature` field — only when a third party must verify.
+- Store Telegram `user.id` as 64-bit (ids exceed 32 bits). No phone number, chat history, or location is available without an explicit user-consented request (`requestContact()` etc.) — design without them.
+
+**Launch surfaces — pick per product, set in BotFather:**
+- Main Mini App: BotFather → Bot Settings → Configure Mini App → Enable; opens from the bot profile and `t.me/<bot>?startapp` links (`start_param` arrives in initData).
+- Menu button: `/setmenubutton` or `setChatMenuButton` — the default simple-app choice, always visible in the bot chat.
+- Inline / keyboard buttons (`WebAppInfo.url`): per-message or per-chat launch. Keyboard-button launches are special: `initData` may be empty there and `Telegram.WebApp.sendData(data)` (≤4096 bytes, closes the app) works ONLY from a keyboard button — it arrives at the bot as a `web_app_data` service message.
+
+**Bot updates — webhook vs long polling, choose once (they are mutually exclusive):**
+- Simple app co-hosted with its web backend → **webhook**: `setWebhook` to an HTTPS URL on port 443/80/88/8443, TLS 1.2+, valid cert chain, IPv4; pass a `secret_token` and reject any POST without the matching `X-Telegram-Bot-Api-Secret-Token` header. While a webhook is set, `getUpdates` errors; switch back only via `deleteWebhook`.
+- Bot on a VPS/container with no public endpoint, or local dev → **long polling** (`getUpdates`, timeout >0). No domain/cert/port needed. Never run both, never run two pollers on one token.
+- Framework: grammY (TypeScript) or aiogram/python-telegram-bot — same choice either way.
+
+**Hosting — HTTPS is mandatory, HTTP is test-environment only:**
+- Default simple route: frontend + API routes on Vercel or Cloudflare Pages/Workers (free tier, automatic cert) — one URL serves the page, the API, and the webhook endpoint. Custom domain optional.
+- Already have a server (Contabo pool): Docker + Caddy/nginx reverse proxy with a Let's Encrypt cert on 443.
+- Local dev: a tunnel with a public HTTPS URL (cloudflared / ngrok) for the webhook + Mini App URL; long polling needs no tunnel for bot-only testing.
+- After deploy, set the SAME production URL in all three places: BotFather Mini App URL, menu button, webhook. A localhost or tunnel URL left in BotFather at ship time is a defect.
+
+**Ship checklist (all verified live, not from config):**
+1. Bot exists, token in secrets store, readback-verified; token never appeared in repo/chat/logs.
+2. Page opens from the bot profile AND the menu button on a real phone; `ready()` fires; theme matches.
+3. Backend accepts a real launch's initData and rejects a tampered one and an expired `auth_date` (test all three).
+4. Webhook: `getWebhookInfo` shows the production URL, no pending backlog, no errors — or the poller is running and answering.
+5. Browser fallback: the URL opened in a plain browser renders and degrades gracefully.
+6. Bot commands (`/start`, core command) answer in the real bot chat, with a button that opens the Mini App.
+
 ## 14. Console gates — check the account switcher before calling it the owner's gate
 
 - A store console (Play Console, App Store Connect, Cloud consoles) showing "no account / no access / turn on 2-step verification" under the signed-in personal account is NOT an owner gate until the browser's **account switcher** has been checked: the developer account is commonly owned by an organisation account that is already authenticated in the same browser. Switch to that account and continue. (DocsApp, 2026-12-29: two browser runs stopped at the personal account's missing 2SV while the organisation account that owned the developer account sat in the same browser's switcher; the app record was created minutes after switching.)
