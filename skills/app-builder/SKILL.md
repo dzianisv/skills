@@ -82,6 +82,18 @@ Every app repo's publish workflow needs this GitHub secret. The value is a JSON 
 5. **Delete the downloaded JSON** from disk once both stores verify.
 6. **Prove the pipeline**: dispatch the publish workflow for the current tag; verify internal track = the new versionCode, status completed; production = same versionCode as a draft. An app that has never had a production release can only receive `status=draft` via the API — Den submits that first draft for review once in Play Console; after approval, set `PROD_STATUS: completed` in the workflow and every later tag rolls out to production at 100% automatically.
 
+## 10. Store listing text — ASO (use the `aso` skill)
+
+Listing text (title, short description, full description) is optimized with the **`aso` skill** — installed at `~/workspace/custom-skills/aso/SKILL.md`, source: [arnabbagxd/brand-building-skills](https://github.com/arnabbagxd/brand-building-skills) `skills/aso` (Den's order 2026-12-29). Load it before writing or changing any store listing; do not improvise listing copy from memory.
+
+The rules that bind every listing here:
+
+- **Title (30 chars max, highest keyword weight):** `[Brand] – [Primary Keyword] [Differentiator]` — fill the 30 chars, never keyword-stuff. Example (ReVid, 2026-12-29): `ReVid – Video Converter No Ads` = 30.
+- **Short description (80 chars):** second-highest weight — lead with the primary action keyword, add the top secondary keywords (formats, the search phrase users actually type, e.g. "HEVC to MP4"), keep the differentiator.
+- **Full description (Play: text is indexed):** the first two lines sit above the fold and carry the primary keyword + the primary benefit; keywords appear naturally through the body; use-case lines and a closing CTA end it. iOS descriptions are not indexed — there, the same text is conversion copy only.
+- **Source of truth:** the listing lives in the app repo at `tool/play-store/listing.md`; every change lands there (PR) and is applied to Play the same session via the Publisher API (edit → `listings.update` en-US → commit), then verified by reading the live listing back in a fresh edit. A listing changed only in the repo, or only in the Console, is unfinished.
+- Screenshots/icon follow §11 and the `aso` skill's screenshot/A-B-testing sections; run Play Store Listing Experiments for hero changes once the app has traffic.
+
 ## 11. Store cards — screenshots, feature graphic, gallery sets
 
 - **Authorities, not copies:** gallery order comes from `product-hunt-launch` §4 (hero → core action → proof → differentiation → CTA); design rules come from `growth-design` (one-glance rule, headline length, accent word, real captures only, one consistent visual system). Load both before building cards — this section only adds the production, gate and ship mechanics.
