@@ -31,7 +31,7 @@ Free, prompt-based, generates Kotlin + Jetpack Compose native Android apps, embe
 ## 2. Handoff to Android Studio / local dev
 
 - GitHub repo first; rename `com.example` to a real applicationId before the first release.
-- **ApplicationId namespace: `cc.agentlabs.<app>` for every new app** (Den, 2026-12-29) — e.g. `cc.agentlabs.convert264`. Never `dev.dzianisv.*` or any personal-domain namespace for a new app. An app already published on Play keeps its existing package forever (Play package names cannot change) — the rule binds new apps at creation time, before the first upload.
+- **ApplicationId namespace: `cc.agentlabs.<app>` for every new app** (Den, 2026-12-29) — e.g. `cc.agentlabs.convert264`. Do not use a personal-domain namespace for a new app. An app already published on Play keeps its existing package forever (Play package names cannot change) — the rule binds new apps at creation time, before the first upload.
 - Keep `versionCode`/`versionName` in sync with the release tag.
 - Transcoding: FFmpeg cannot be bundled in AI Studio — use AndroidX Media3 Transformer as the transcoder there. FFmpeg only after handoff to Android Studio/local dev.
 
