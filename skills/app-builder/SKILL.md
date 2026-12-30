@@ -82,9 +82,11 @@ Every app repo's publish workflow needs this GitHub secret. The value is a JSON 
 5. **Delete the downloaded JSON** from disk once both stores verify.
 6. **Prove the pipeline**: dispatch the publish workflow for the current tag; verify internal track = the new versionCode, status completed; production = same versionCode as a draft. An app that has never had a production release can only receive `status=draft` via the API — Den submits that first draft for review once in Play Console; after approval, set `PROD_STATUS: completed` in the workflow and every later tag rolls out to production at 100% automatically.
 
-## 10. Store listing text — ASO (use the `aso` skill)
+## 10. Store listing text — ASO (referral order: `growth-aso` first, `aso` second)
 
-Listing text (title, short description, full description) is optimized with the **`aso` skill** — installed at `~/workspace/custom-skills/aso/SKILL.md`, source: [arnabbagxd/brand-building-skills](https://github.com/arnabbagxd/brand-building-skills) `skills/aso` (Den's order 2026-12-29). Load it before writing or changing any store listing; do not improvise listing copy from memory.
+**Referral order (Den, 2026-12-29):** for store listing / ASO work, try **`growth-aso`** FIRST — it is the house Play ASO lane. The **`aso`** skill is the second pass: use it after `growth-aso`, not instead of it.
+
+Listing text (title, short description, full description) is optimized with `growth-aso` first, then the **`aso` skill** — installed at `~/workspace/custom-skills/aso/SKILL.md`, source: [arnabbagxd/brand-building-skills](https://github.com/arnabbagxd/brand-building-skills) `skills/aso` (Den's order 2026-12-29). Load them before writing or changing any store listing; do not improvise listing copy from memory.
 
 The rules that bind every listing here:
 
@@ -96,7 +98,8 @@ The rules that bind every listing here:
 
 ## 11. Store cards — screenshots, feature graphic, gallery sets
 
-- **Authorities, not copies:** gallery order comes from `product-hunt-launch` §4 (hero → core action → proof → differentiation → CTA); design rules come from `growth-design` (one-glance rule, headline length, accent word, real captures only, one consistent visual system). Load both before building cards — this section only adds the production, gate and ship mechanics.
+- **Authorities, not copies:** gallery order AND design rules live in `growth-design` (launch gallery order: hero → core action → proof → differentiation → CTA; one-glance rule, headline length, accent word, real captures only, one consistent visual system). Load `growth-design` before building cards — this section only adds the production, gate and ship mechanics. `product-hunt-launch` is for the Product Hunt launch itself, not card design.
+- **Listing text is not cards:** title, short and full description follow the §10 referral order (`growth-aso` first, `aso` second) — this section governs only the visual assets.
 - **Production route:** the `app-store-screenshots` Next.js editor (named by `growth-design`) is the preferred tool when a live browser session is available. Fallback, proven end to end without a browser session: compose the cards from real app captures with the app repo's own pipeline.
 - **Critique gate is mandatory before ship:** render a contact sheet of the full set and inspect it at full size AND at 300 px wide. The gate catches real defects — the same capture repeated across slots, clipped UI text, a headline that doesn't match its visual, a CTA photo clipped by a footer strip. Fix and re-check; a card set that skipped the gate is not done.
 - **Ship path (Play):** commit the card bundle to the repo → run the repo's update-screenshots workflow → verify with the verify-listing readback that the live sha order matches the bundle. Only then is the set live. App Store set: same story order at Apple size; until an iOS listing exists it is an assets-only deliverable in the repo.
