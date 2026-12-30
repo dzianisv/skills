@@ -5,6 +5,13 @@ description: how to build, test and ship an Android app end to end as an AI agen
 
 Learned building Convert264 (dzianisv/h264-converter, v0.1.0–v0.1.8, Nov 2026). Reference implementation for the CI and test setup below lives there.
 
+## PRD FIRST — define the product requirements before anything else
+
+- If the user has not specified the product requirements, STOP: define the PRD first — before wireframes (§0), before AI Studio, before any code. Derive the requirements from the user's ask, the app idea, and comparable apps, and write them as a checkable list: each requirement one line, stated so it can later be verified working or not working.
+- If the user HAS specified requirements, record them into the PRD home (below) verbatim before building — never silently narrow, drop, or reinterpret them.
+- PRD home — use the first available, checked in this order: (1) Notion, when it is connected/available — the product spec page; (2) another notes app the user has connected/available; (3) `docs/prd.md` in the project repo. One canonical PRD in one home; every update edits that same document in place, never a second copy elsewhere.
+- The PRD is the contract for the whole build: wireframes (§0) map to it line by line, and the app is complete only when every PRD requirement is implemented AND validated working on the real path AND the app is published on Google Play. A build that stops short of the PRD is unfinished work, not a shipped app. (DocsApp, 2026-12-29: features were built and 'shipped' with core PRD requirements — recognize, classify, index — never implemented; the agent had no PRD in front of it to be audited against.)
+
 ## 0. Wireframes FIRST — before any code
 
 - Draw the end-state wireframes before writing code or opening AI Studio: every screen, plus the key states (empty, permission denied, processing, failed, duplicate). A flow map shows how screens connect.
