@@ -170,6 +170,8 @@ Use this when the product is a simple webapp (dashboard, form, feed, game, track
 - Local dev: a tunnel with a public HTTPS URL (cloudflared / ngrok) for the webhook + Mini App URL; long polling needs no tunnel for bot-only testing.
 - After deploy, set the SAME production URL in all three places: BotFather Mini App URL, menu button, webhook. A localhost or tunnel URL left in BotFather at ship time is a defect.
 
+**Shareable preconfigured instances (deep links):** to hand a user a ready-configured app/agent, store the config server-side and share `t.me/<bot>?startapp=<config_id>` — the `startapp` param is ≤512 chars, `[A-Za-z0-9_-]` only, so it carries an opaque ID, never raw config or PII. On launch, read `start_param` from validated initData, fetch the config by ID, bind it to the opener's Telegram id. Offer the share through the Telegram share sheet (`t.me/share/url?url=<link>&text=<text>`). A stateless prototype may base64url-encode a small non-sensitive config into the link instead — same UX, but label it prototype-only: anyone with the link has the config.
+
 **Ship checklist (all verified live, not from config):**
 1. Bot exists, token in secrets store, readback-verified; token never appeared in repo/chat/logs.
 2. Page opens from the bot profile AND the menu button on a real phone; `ready()` fires; theme matches.
