@@ -57,6 +57,15 @@ All on `ubuntu-latest`, Temurin 17, `gradle/actions/setup-gradle` for caching, `
 
 `Transformer.getProgress()` — log the raw `ProgressState` (NOT_STARTED / WAITING_FOR_AVAILABILITY / AVAILABLE / UNAVAILABLE), never just the percent. Percent ramps on slow encode paths and jumps 0→99 on fast ones (setup takes the time, encode is quick); WAITING is not UNAVAILABLE. While WAITING, show an indeterminate bar + a note that the encoder doesn't report progress yet; show a determinate percent only when Media3 actually reports one. Never fabricate a time-based percent estimate.
 
+## 5b. Long-running work runs in a foreground service — with a progress notification (Den, 2027-01-01, ReVid)
+
+Any work that runs longer than a few seconds and must survive the user leaving the app — video/audio conversion, transcoding, stabilization, large uploads/downloads, batch processing — MUST run in an Android foreground service with a persistent notification. A plain in-app coroutine/WorkManager-only job is not enough: once the app is backgrounded, Android suspends or kills it and a long conversion silently stalls or dies (ReVid VidStab conversion, Den's report 2027-01-01).
+
+- The notification shows real progress from the same progress source as the in-app UI: determinate progress bar + percent when the engine reports progress, the current item's name, and an elapsed/remaining readout that actually advances. Indeterminate only while the engine genuinely reports no progress (see §5).
+- Declare it correctly for current Android: foreground service type (e.g. `dataSync` or `mediaProcessing` as fits), `FOREGROUND_SERVICE` (+ type-specific) permissions, `POST_NOTIFICATIONS` runtime request on Android 13+, and start the service while the app is in the foreground.
+- Lifecycle: notification appears when the job starts, updates as progress advances, and resolves on completion/failure (completion notification or clean removal, consistent with the in-app state). A Cancel action in the notification is required when the in-app UI offers cancel.
+- Acceptance: a long job started in the app keeps running to completion with the app backgrounded and the screen off, proven on the real path (emulator smoke at minimum: start job → background app → notification present with advancing progress → job completes). Add this as a PRD invariant + smoke case in every app with long-running work.
+
 ## 6. Share intents — the Convert264 lesson
 
 - `ACTION_SEND` + `ACTION_SEND_MULTIPLE`, `video/*`, category DEFAULT, with an explicit `android:label` on the filter (e.g. "Convert to H.264") so the share-sheet entry is unmistakable.
