@@ -46,6 +46,10 @@ Prefer `ask` over `send` whenever you need to confirm a bot replied — it captu
 
 The session must exist before any other command works.
 
+**Fetch the login code yourself before asking the user (Den, 2026-12-29, repeated 2027-01-01: "You could read notifications and read it").** The login code lands in the user's Telegram and as a device notification. Before asking the user to read a code out, check every surface you can already read — paired-device notifications first, then any connected message source carrying Telegram notifications. Ask the user only when no readable surface has it. This is the same standing rule as for email codes: a code the agent can fetch is never the user's errand.
+
+**Non-interactive login (no PTY in the exec environment):** drive Telethon in two steps instead of `client.start()` — (1) `send_code_request(phone)`, persist `{phone, phone_code_hash}` to a mode-600 state file; (2) `sign_in(phone, code, phone_code_hash=…)`; on `SessionPasswordNeededError`, a third step `sign_in(password=…)` with the user's 2FA password. The system Python may be PEP-668-blocked from installing Telethon — the venv at `~/workspace/telegram-cli/venv` already has it; run the skill script with that interpreter.
+
 ```bash
 python3 "{baseDir}/telegram-cli.py" login                    # interactive: asks phone + code
 python3 "{baseDir}/telegram-cli.py" login --phone +15551234  # pre-seed phone; only the code is asked
