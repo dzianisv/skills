@@ -9,6 +9,25 @@ One reel per resort per day: what the snow actually is, how bad the
 waits are, and where to ride — proven by Den's own footage, numbers
 only from the resort's official report.
 
+## Den's feedback — all binding (2027-01-01, from the Heavenly episode)
+
+1. **Listen to the footage sound first.** Transcribe every clip;
+   Den's narration defines what the footage shows and what the
+   story is. (See Transcribe first.)
+2. **Name the resort.** Never a generic "Tahoe" card when the
+   resort is known.
+3. **Location card pattern: `📍<Resort>, <ST>`** — e.g.
+   `📍Heavenly, CA`. Pin emoji + resort + state, date on the
+   second line.
+4. **Den's own figures are the data.** His stated wait time goes
+   on the footage it describes — and ONLY on that footage. His
+   chat shorthand does not re-label footage his narration
+   identifies differently (his "lift line 20m" note did not make
+   the rental-return queue a lift line).
+5. **Selfie segment is mandatory** when the day's clips have one.
+6. **Caption = footage, per second.** Every card verified against
+   the exact frames under it. (See Caption–footage match.)
+
 ## Inputs
 
 - Den's own clips from that day (slope POV, lift line, lodge, selfie).
@@ -42,8 +61,9 @@ only from the resort's official report.
 
 ## Beat arc (20–30s, proven 2027-01-01 draft)
 
-1. 0–3s HOOK: `<RESORT> · <DATE>` big card over the most striking
-   frame (line crowd or deepest powder).
+1. 0–3s HOOK: location card `📍<Resort>, <ST>` big, date on the
+   second line, over the most striking frame (line crowd or
+   deepest powder).
 2. Wait: lift-line clip + card `Line: <figure or PACKED>`.
 3. Snow level: powder/board-buried clip + card
    `New: <X"> · Base: <Y">` (verified) or visual-only claim.
@@ -77,6 +97,12 @@ only from the resort's official report.
 ## Render (inherits make-story)
 
 - 1080×1920, 30fps, H.264 yuv420p, crf 22, veryfast, `-threads 2`.
+- Emoji do NOT render in ASS here (libass shows tofu, even with
+  Noto Color Emoji as the style font). The 📍 in the location
+  card is a PNG overlay: render the glyph with PIL
+  (`ImageFont.truetype(NotoColorEmoji.ttf, 109)`,
+  `embedded_color=True`), crop/resize, `overlay=` in ffmpeg
+  for the hook window only.
 - ASS cards: Noto Sans Bold, white, `BorderStyle=3`,
   `BackColour=&H80000000`, Outline 14 (the outline is the box
   padding — 0 renders no box), top-centre, MarginV 120 so cards
