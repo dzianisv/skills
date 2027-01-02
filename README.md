@@ -49,8 +49,10 @@ Autonomous agents for project management, task ownership, and backlog draining.
 | [`solo-founder-meta-agent`](skills/solo-founder-meta-agent) | Evaluate and improve the `solo-founder` skill from its REAL recent runs. | `npx -y skills add dzianisv/skills -s solo-founder-meta-agent -g` |
 | [`take-ownership`](skills/take-ownership) | Take full ownership of a task end-to-end. | `npx -y skills add dzianisv/skills -s take-ownership -g` |
 | [`take-ownership-meta-agent`](skills/take-ownership-meta-agent) | Evaluate and improve the `take-ownership` skill from its REAL recent runs. | `npx -y skills add dzianisv/skills -s take-ownership-meta-agent -g` |
+| [`nomadslist`](skills/nomadslist) | Compare expat / digital-nomad cities and produce a short, shareable comparison-table report. | `npx -y skills add dzianisv/skills -s nomadslist -g` |
 | [`no-github-backlog`](skills/no-github-backlog) | Drain a GitHub issue backlog autonomously. | `npx -y skills add dzianisv/skills -s no-github-backlog -g` |
 | [`no-pr-backlog`](skills/no-pr-backlog) | Drain a GitHub pull-request backlog autonomously. | `npx -y skills add dzianisv/skills -s no-pr-backlog -g` |
+| [`diagram`](skills/diagram) | Build any diagram for Den — system/component, sequence, flow, ER. Den's standing diagram rules: end-state design only, repo + code path on every node, colored ownership frames, rendered PNG delivery. | `npx -y skills add dzianisv/skills -s diagram -g` |
 | [`dev-workflow`](skills/dev-workflow) | Run a development task end to end: claim, context, design, implementation, review, merge, validation. | `npx -y skills add dzianisv/skills -s dev-workflow -g` |
 | [`dev-workflow-supervisor`](skills/dev-workflow-supervisor) | Project sweep: settle receipts, resolve blockers, keep every task staffed, verify finishes, report. | `npx -y skills add dzianisv/skills -s dev-workflow-supervisor -g` |
 
@@ -112,7 +114,6 @@ Founder materials for raising capital: pitch decks and investor narratives.
 |-------|--------------|---------|
 | [`app-builder`](skills/app-builder) | how to build, test and ship an Android app end to end as an AI agent — Google AI Studio first, then GitHub CI, emulator smoke tests, and a real-phone proof gate. | `npx -y skills add dzianisv/skills -s app-builder -g` |
 | [`blogpost`](skills/blogpost) | Write or edit blog posts in the user's preferred style: short, technical, software-engineer voice, understandable to non-experts, value-first, with light SEO and subtle promotion of the relevant product or service. | `npx -y skills add dzianisv/skills -s blogpost -g` |
-| [`browser_signin_handoff`](skills/browser_signin_handoff) |  | `npx -y skills add dzianisv/skills -s browser_signin_handoff -g` |
 | [`github-copilot-sessions`](skills/github-copilot-sessions) | Find a past GitHub Copilot CLI agent session on this machine by project or topic via BM25 search, then summarize what was done. | `npx -y skills add dzianisv/skills -s github-copilot-sessions -g` |
 | [`google-workspace-cli`](skills/google-workspace-cli) | Use the preinstalled gws CLI for Google Drive, Gmail, and Calendar workflows, including customer-assisted OAuth login and multi-account control. | `npx -y skills add dzianisv/skills -s google-workspace-cli -g` |
 | [`humanize-text`](skills/humanize-text) | Rewrite text to remove AI slop and make it human readable. | `npx -y skills add dzianisv/skills -s humanize-text -g` |
@@ -121,9 +122,6 @@ Founder materials for raising capital: pitch decks and investor narratives.
 | [`opencode`](skills/opencode) | Control a remote or local OpenCode server via opencode-cli (or its REST API directly). | `npx -y skills add dzianisv/skills -s opencode -g` |
 | [`overflow`](skills/overflow) | The per-task lead subagent contract: how a lead claims one task, staffs one subagent per stage, holds gates, verifies the result, and reports. | `npx -y skills add dzianisv/skills -s overflow -g` |
 | [`podcast-audio`](skills/podcast-audio) | Turn research or a topic into a listenable podcast-style audio file and get it playing on the user's phone. | `npx -y skills add dzianisv/skills -s podcast-audio -g` |
-| [`report`](skills/report) | Produce a 1-minute visual ops/session report as an HTML artifact: status banner, root-cause table, one flow diagram, shipped/open tables, and a session work log with PR links and live-verified statuses. | `npx -y skills add dzianisv/skills -s report -g` |
-| [`trip-guide-thailand`](skills/trip-guide-thailand) | Plan a Phuket, Phi Phi, Ao Nang/Krabi island trip in the correct geographic order and verify ferry, tour, hotel, and flight prices live. | `npx -y skills add dzianisv/skills -s trip-guide-thailand -g` |
-| [`verify_before_asserting`](skills/verify_before_asserting) |  | `npx -y skills add dzianisv/skills -s verify_before_asserting -g` |
 
 <!-- SKILLS:END -->
 

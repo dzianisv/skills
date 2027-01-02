@@ -1,0 +1,10 @@
+<!-- Folded into the `diagram` skill on Jan 1, 2027 from the retired `diagram-agent/references/rendering.md` skill (dzianisv/product-framework); preserved verbatim below. -->
+
+# Rendering fallback: hand-written SVG plus Chromium
+
+Use only if the Draw.io CLI route (see the `diagram-drawio` skill) is unavailable. The `diagram-drawio` skill says how to render; this file holds the fallback steps only.
+
+1. **Generate SVG by hand** with a Python script (standard library only). Compute node positions from the layer/column layout in SKILL.md; draw rounded rects, cylinders (ellipse plus path), external-service nodes, and arrows (SVG `<marker>` arrowheads). Keep the script in `/tmp/` and the SVG next to it.
+2. **Render to PNG at 3x with headless Chromium.** Always 3x. The deliverable PNG is 3x, never 1x or 2x. Use the Playwright cache binary (`chrome-headless-shell`, `--headless --disable-gpu --no-sandbox --disable-dev-shm-usage --hide-scrollbars`). Set `--window-size` to the SVG's exact CSS width/height and `--force-device-scale-factor=3`, screenshot to a file. That is a native 3x render. If the native 3x render fails (the GPU process crashes, it is flaky at 3x on a loaded host), fall back to a native 2x render (`--force-device-scale-factor=2`, same window-size) and upscale it to 3x with PIL Lanczos, then trim trailing white rows with PIL. A 2x to 3x upscale is crisp; a 1x to 3x upscale is soft and must never be delivered. If even the 2x render fails, render at 1x and upscale to 3x, but verify by viewing that the text is crisp; if it is soft, retry the native render. Never commit a 1x or 2x PNG as the deliverable.
+3. **Verify by viewing.** Read the PNG back (a scaled preview) and check: the agents are in one row, the layer labels are not crossed by an arrow, no text overflows its box, no large empty band at the bottom, and the text is legible in the preview. Fix the layout in the generator and re-render; do not ship a diagram you have not looked at.
+4. **Deliver in the repo, and handle a chat-quality complaint, per SKILL.md** (Deliverable section). The repo holds the PNG, the SVG, and the generator.
