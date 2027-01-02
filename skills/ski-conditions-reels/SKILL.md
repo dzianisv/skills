@@ -36,6 +36,11 @@ only from the resort's official report.
    `New: <X"> · Base: <Y">` (verified) or visual-only claim.
 4. Conditions: best riding clip + card naming the zone
    (`Trees: EMPTY`, `Fresh lines after 3 PM`).
+4b. Selfie: if the day's clips include Den filming himself, that
+   segment MUST be in the reel (face = proof it's his day) —
+   trimmed to the clean, un-rolled window only (2027-01-01:
+   Heavenly selfie was clean 14.5–17.5s of the clip, rolled
+   after; Den flagged its absence in v1 as a defect).
 5. Verdict (optional, 2–3s): `Worth it today: YES/NO` — only when
    the data supports a verdict.
 6. End card: `Send this to your ski buddy` (sends drive reach —
