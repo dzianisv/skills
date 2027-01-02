@@ -15,6 +15,19 @@ only from the resort's official report.
 - Resort + date. If the resort is not named and cannot be read from
   the footage/signage, ask once — never guess it into a card.
 
+## Transcribe first (hard)
+
+- Den narrates in his clips. Transcribe every clip's audio
+  BEFORE writing any card (faster-whisper, local; Russian or
+  English). The narration is the primary source for what the
+  footage shows and what the story is — visuals alone mislead.
+- 2027-01-01 failure: the lodge crowd was captioned "lift line"
+  from visuals; Den's own narration in that clip says it is the
+  rental RETURN queue ("очередь на сдачу") and advises not
+  renting there. Three versions shipped before anyone listened.
+- Save the transcript in the episode's `sources.md`. A clip with
+  no speech is noted as no-speech, not assumed silent-topic.
+
 ## Data rule (hard)
 
 - Snow numbers (24h new snow, base depth, lifts/trails open) come
