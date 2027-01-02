@@ -25,6 +25,8 @@ Accounts Center). Publish ONLY to this account from this skill.
 ### Location card (in-video)
 `📍<Resort>, <ST>` + date, first 0–3s. Pin is a PNG overlay —
 emoji don't render in ASS (see ski-conditions-reels render spec).
+All in-video cards: centered layout, white background, black
+text (Den, 2027-01-01).
 
 ### Caption / description (every post, in this order)
 1. Hook line: `📍<Resort>, <ST> — <date>: <the day in one line>.`

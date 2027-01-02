@@ -103,10 +103,13 @@ only from the resort's official report.
   (`ImageFont.truetype(NotoColorEmoji.ttf, 109)`,
   `embedded_color=True`), crop/resize, `overlay=` in ffmpeg
   for the hook window only.
-- ASS cards: Noto Sans Bold, white, `BorderStyle=3`,
-  `BackColour=&H80000000`, Outline 14 (the outline is the box
-  padding — 0 renders no box), top-centre, MarginV 120 so cards
-  clear the sky and stay readable on snow.
+- ASS cards (Den, 2027-01-01, supersedes the black-box style):
+  CENTERED layout — middle-centre alignment, text centred;
+  WHITE background box, BLACK text. Noto Sans Bold,
+  `PrimaryColour=&H000000`, `BorderStyle=3`,
+  `BackColour=&HFFFFFF`, Outline 14 (the outline is the box
+  padding — 0 renders no box). Applies to every card including
+  the 📍 location card (pin PNG + black text on white box).
 - Original audio kept at 0.7, 2s fade-out at the end.
 - Per-segment roll check: phone clips roll as the rider turns —
   view frames at start/middle/end of every segment and trim
