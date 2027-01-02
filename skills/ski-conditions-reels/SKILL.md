@@ -1,0 +1,77 @@
+---
+name: ski-conditions-reels
+description: "Daily ski-resort conditions Reels from Den's own footage plus verified resort data: snow level (new snow / base), lift wait, and where the good snow is. Use when Den sends slope/lift clips or asks for a ski conditions reel for a resort and date. Strategy comes from viral-instagram-reels (3-second hook, sends CTA, caption SEO, Trial Reels); render spec comes from make-story (vertical ASS cards on own footage). This skill owns the ski-specific parts only: the data-verification rule, the beat arc, and the episode folder."
+---
+
+# Ski Conditions Reels
+
+One reel per resort per day: what the snow actually is, how bad the
+waits are, and where to ride — proven by Den's own footage, numbers
+only from the resort's official report.
+
+## Inputs
+
+- Den's own clips from that day (slope POV, lift line, lodge, selfie).
+- Resort + date. If the resort is not named and cannot be read from
+  the footage/signage, ask once — never guess it into a card.
+
+## Data rule (hard)
+
+- Snow numbers (24h new snow, base depth, lifts/trails open) come
+  ONLY from the resort's official snow report / lift-status page,
+  checked the same day. Log source URL + check time in `sources.md`.
+- Wait time: only the resort's official app/page figure, or Den's
+  own timed observation labeled as observed ("~20 min at 10am").
+  A crowded clip proves "PACKED", never minutes.
+- Anything unverified becomes a visual claim the footage itself
+  proves ("boot-deep", "empty trees", "fresh lines at 3 PM" from
+  the clip timestamp) — or it is cut. No invented numbers, ever.
+
+## Beat arc (20–30s, proven 2027-01-01 draft)
+
+1. 0–3s HOOK: `<RESORT> · <DATE>` big card over the most striking
+   frame (line crowd or deepest powder).
+2. Wait: lift-line clip + card `Line: <figure or PACKED>`.
+3. Snow level: powder/board-buried clip + card
+   `New: <X"> · Base: <Y">` (verified) or visual-only claim.
+4. Conditions: best riding clip + card naming the zone
+   (`Trees: EMPTY`, `Fresh lines after 3 PM`).
+5. Verdict (optional, 2–3s): `Worth it today: YES/NO` — only when
+   the data supports a verdict.
+6. End card: `Send this to your ski buddy` (sends drive reach —
+   see viral-instagram-reels).
+
+## Render (inherits make-story)
+
+- 1080×1920, 30fps, H.264 yuv420p, crf 22, veryfast, `-threads 2`.
+- ASS cards: Noto Sans Bold, white, `BorderStyle=3`,
+  `BackColour=&H80000000`, Outline 14 (the outline is the box
+  padding — 0 renders no box), top-centre, MarginV 120 so cards
+  clear the sky and stay readable on snow.
+- Original audio kept at 0.7, 2s fade-out at the end.
+- Per-segment roll check: phone clips roll as the rider turns —
+  view frames at start/middle/end of every segment and trim
+  rolled tails BEFORE the build (2027-01-01: clip 3 went fully
+  sideways after 8s; segment cut to 2–8s).
+- Verify before delivering: `ffprobe` (1080×1920, duration) +
+  visually check ≥3 frames (hook card, one data card, end card).
+
+## Episode folder
+
+`~/workspace/ski-reel/YYYY-MM-DD-<resort>/`:
+`sources.md` (clip inventory + data sources), `script.md` (beats +
+claim source per card), `cards.ass`, `reel.mp4`, `publish-state.md`.
+
+## Caption
+
+First line = keyword hook (`Heavenly today: 8" new, gondola line
+packed — trees were empty.`). Then the data block (new/base/lifts/
+wait, as verified), then the send prompt. 3–5 hashtags max.
+Strategy details: `viral-instagram-reels`.
+
+## Publish
+
+Only on Den's explicit go. Publish via the Instagram connector,
+read the post back, record the live URL in `publish-state.md`.
+Trial Reels first when the goal is cold reach and the account is
+eligible.
