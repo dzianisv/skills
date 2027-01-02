@@ -46,6 +46,21 @@ only from the resort's official report.
 6. End card: `Send this to your ski buddy` (sends drive reach —
    see viral-instagram-reels).
 
+## Caption–footage match (hard)
+
+- Every card is verified against the EXACT frames under it, per
+  second — not against the segment as a whole. A card may only
+  run while the footage under it shows what the card says.
+- `Lift line: 20 MIN` runs only over wide shots of the actual
+  line; the same clip's close-ups (one person's back, a board)
+  do not carry it. `Powder: BOOT-DEEP` runs over Den in the snow
+  (selfie/sitting footage), not over a riding POV.
+- Before delivering, extract a frame from the middle of every
+  card's window and check the match. A mismatch fails QA.
+  (2027-01-01 v2 failed this twice: line card drifted onto a
+  close-up, deep-snow card sat on board POV instead of the
+  selfie — Den caught both.)
+
 ## Render (inherits make-story)
 
 - 1080×1920, 30fps, H.264 yuv420p, crf 22, veryfast, `-threads 2`.
